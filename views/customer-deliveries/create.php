@@ -23,12 +23,39 @@ $csrfField = App\Middleware\CsrfMiddleware::csrfField();
 
         <!-- Left: Items -->
         <div class="flex-1 space-y-4">
-            <!-- Customer + Date -->
-            <div class="grid grid-cols-2 gap-4">
+            <!-- Customer + Phone + Date -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="relative" id="delDebtorAutocompleteWrap">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-sm font-medium text-text-primary">Customer name</label>
+                        <span id="delDebtorMatchBadge" class="hidden inline-flex items-center rounded-full bg-status-successBg px-2 py-0.5 text-[10px] font-bold text-success">
+                            Matched
+                        </span>
+                    </div>
+                    <input
+                        type="text"
+                        name="customer_name"
+                        id="delivery_customer_name"
+                        value="<?= e($prefillDebtor['name'] ?? '') ?>"
+                        autocomplete="off"
+                        placeholder="e.g. Aling Nena Store"
+                        onfocus="showDelDebtorSuggestions(this.value)"
+                        oninput="showDelDebtorSuggestions(this.value)"
+                        class="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-surface"
+                        required
+                    >
+                    <div id="delDebtorSuggestions" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface shadow-lg divide-y divide-border/70"></div>
+                </div>
                 <div>
-                    <label class="block text-sm font-medium text-text-primary mb-1">Customer name</label>
-                    <input type="text" name="customer_name" placeholder="e.g. Aling Nena Store"
-                           class="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-surface" required>
+                    <label class="block text-sm font-medium text-text-primary mb-1">Phone (optional)</label>
+                    <input
+                        type="text"
+                        name="customer_phone"
+                        id="delivery_customer_phone"
+                        value="<?= e($prefillDebtor['phone'] ?? '') ?>"
+                        placeholder="e.g. 0917-123-4567"
+                        class="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-surface"
+                    >
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-text-primary mb-1">Delivery date</label>
@@ -363,6 +390,90 @@ function updateRemoveButtons() {
 }
 
 updateRemoveButtons();
+
+// ── Anti-Redundancy Existing Debtor Autocomplete ──────────────────────────────
+const existingDelDebtors = <?= json_encode(array_map(static fn($d) => [
+    'id'      => (int) $d['id'],
+    'name'    => $d['name'],
+    'phone'   => $d['phone'] ?? '',
+    'balance' => (float) ($d['balance'] ?? 0),
+], $debtors ?? [])) ?>;
+
+function normDelStr(str) {
+    return (str || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function escapeHtmlDel(s) {
+    const d = document.createElement('div');
+    d.textContent = s || '';
+    return d.innerHTML;
+}
+
+function showDelDebtorSuggestions(val) {
+    const listEl = document.getElementById('delDebtorSuggestions');
+    const badgeEl = document.getElementById('delDebtorMatchBadge');
+    if (!listEl) return;
+
+    const q = normDelStr(val);
+    const exact = existingDelDebtors.find(d => normDelStr(d.name) === q);
+    if (badgeEl) {
+        badgeEl.classList.toggle('hidden', !exact);
+    }
+
+    const filtered = existingDelDebtors.filter(d => {
+        if (!q) return true;
+        return normDelStr(d.name).includes(q) || (d.phone && d.phone.toLowerCase().includes(q));
+    }).slice(0, 12);
+
+    if (filtered.length === 0) {
+        listEl.classList.add('hidden');
+        return;
+    }
+
+    listEl.innerHTML = filtered.map((d, i) => `
+        <button type="button" data-idx="${i}" class="del-debtor-opt w-full px-3 py-2 text-left hover:bg-background flex items-center justify-between gap-2 text-xs">
+            <div>
+                <div class="font-bold text-text-primary">${escapeHtmlDel(d.name)}</div>
+                <div class="text-[11px] text-text-muted">${d.phone ? escapeHtmlDel(d.phone) : 'No phone'}</div>
+            </div>
+            <span class="font-semibold tabular-nums ${d.balance > 0 ? 'text-error' : 'text-success'}">
+                Bal: ₱${d.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+        </button>
+    `).join('');
+
+    listEl.querySelectorAll('.del-debtor-opt').forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+            const chosen = filtered[idx];
+            const custIn = document.getElementById('delivery_customer_name');
+            const phoneIn = document.getElementById('delivery_customer_phone');
+            if (custIn) custIn.value = chosen.name;
+            if (phoneIn && chosen.phone) phoneIn.value = chosen.phone;
+            if (badgeEl) badgeEl.classList.remove('hidden');
+            listEl.classList.add('hidden');
+        });
+    });
+
+    listEl.classList.remove('hidden');
+}
+
+document.addEventListener('click', function (e) {
+    const wrap = document.getElementById('delDebtorAutocompleteWrap');
+    const listEl = document.getElementById('delDebtorSuggestions');
+    if (wrap && listEl && !wrap.contains(e.target)) {
+        listEl.classList.add('hidden');
+    }
+});
+
+<?php if (!empty($prefillDebtor)): ?>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof setPaymentType === 'function') {
+        setPaymentType('utang');
+    }
+    const badgeEl = document.getElementById('delDebtorMatchBadge');
+    if (badgeEl) badgeEl.classList.remove('hidden');
+});
+<?php endif; ?>
 </script>
 
 <?php

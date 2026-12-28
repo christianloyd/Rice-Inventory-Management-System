@@ -19,8 +19,10 @@ class SaleService
      * Creates a sale atomically using row-level locking.
      * @throws Exception
      */
-    public function createSale(array $variants, array $quantities, array $inputPrices, array $remarks, string $customerName, string $paymentMethod, float $amountTendered, int $userId, array $notes = [], float $globalDiscount = 0, ?string $saleDate = null, array $quantitiesTaken = [], ?string $chequeNumber = null, ?string $chequeDate = null): array
+    public function createSale(array $variants, array $quantities, array $inputPrices, array $remarks, string $customerName, string $paymentMethod, float $amountTendered, int $userId, array $notes = [], float $globalDiscount = 0, ?string $saleDate = null, array $quantitiesTaken = [], ?string $chequeNumber = null, ?string $chequeDate = null, ?string $customerPhone = null): array
     {
+        $debtorService = new DebtorService();
+        $tbtLedgerService = new TbtLedgerService();
         $pdo = Database::getInstance();
         
         try {
@@ -131,14 +133,25 @@ class SaleService
 
             $paymentStatus = ($amountTendered >= $totalAmount) ? 'paid' : 'outstanding';
 
+            // Resolve unique debtor profile for Utang sales (anti-redundancy normalized matching)
+            $debtorId = null;
+            if ($hasUtang) {
+                $debtorRow = $debtorService->resolveOrCreateRow($customerName, $customerPhone);
+                if ($debtorRow) {
+                    $debtorId = (int) $debtorRow['id'];
+                    $customerName = $debtorRow['name'];
+                }
+            }
+
             // Insert Sale
             $saleStmt = $pdo->prepare("
-                INSERT INTO sales (transaction_no, customer_name, payment_method, payment_status, total_amount, discount, amount_tendered, recorded_by, idempotency_key, notes, sale_date, cheque_number, cheque_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO sales (transaction_no, customer_name, debtor_id, payment_method, payment_status, total_amount, discount, amount_tendered, recorded_by, idempotency_key, notes, sale_date, cheque_number, cheque_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $saleStmt->execute([
                 $transactionNo,
                 $customerName,
+                $debtorId,
                 $paymentMethod,
                 $paymentStatus,
                 $totalAmount,
@@ -155,8 +168,12 @@ class SaleService
 
             if ($hasUtang && $amountTendered > 0) {
                 // Record the initial downpayment in utang_payments
-                $pdo->prepare("INSERT INTO utang_payments (sale_id, amount_paid, recorded_by) VALUES (?, ?, ?)")
-                    ->execute([$saleId, $amountTendered, $userId]);
+                $downMethod = ucfirst($paymentMethod ?: 'Cash');
+                $downRef = !empty($chequeNumber) ? "Check #{$chequeNumber} · Paid at the register" : 'Paid at the register';
+                $pdo->prepare("
+                    INSERT INTO utang_payments (sale_id, debtor_id, amount_paid, recorded_by, payment_date, payment_method, reference_note)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                ")->execute([$saleId, $debtorId, $amountTendered, $userId, $saleDateValue, $downMethod, $downRef]);
             }
 
             $itemStmt = $pdo->prepare("INSERT INTO sale_items (sale_id, rice_variant_id, quantity, unit_price, remark, quantity_taken) VALUES (?, ?, ?, ?, ?, ?)");
@@ -165,14 +182,17 @@ class SaleService
                 INSERT INTO stock_movements (rice_variant_id, movement_type, quantity, reference_type, reference_id, balance_after, performed_by, reference_date)
                 VALUES (?, 'SALE', ?, 'SALE', ?, (SELECT current_stock_cache FROM rice_variants WHERE id = ?), ?, ?)
             ");
-            // TBT stmt: includes quantity_reserved and quantity_released
-            $tbtStmt = $pdo->prepare("INSERT INTO tbt_records (sale_item_id, customer_name, status, quantity_reserved, quantity_released) VALUES (?, ?, 'pending_pickup', ?, 0)");
+            // TBT stmt: includes tbt_customer_id, contact_number, quantity_reserved, and quantity_released
+            $tbtStmt = $pdo->prepare("INSERT INTO tbt_records (sale_item_id, tbt_customer_id, customer_name, contact_number, status, quantity_reserved, quantity_released) VALUES (?, ?, ?, ?, 'pending_pickup', ?, 0)");
+            $tbtCustomerRow = null;
 
             foreach ($items as $item) {
                 // Determine how much was physically taken at sale time
+                // For 'tbt' rows, an empty Taken Now input (placeholder="0") means 0 taken now
+                $defaultTaken = ($item['remark'] === 'tbt') ? 0.0 : $item['qty'];
                 $quantityTaken = isset($quantitiesTaken[$item['_index']]) && $quantitiesTaken[$item['_index']] !== ''
-                    ? min((float)$quantitiesTaken[$item['_index']], $item['qty'])
-                    : $item['qty']; // default: fully taken
+                    ? max(0.0, min((float)$quantitiesTaken[$item['_index']], $item['qty']))
+                    : $defaultTaken;
                 $quantityPending = round($item['qty'] - $quantityTaken, 4);
 
                 $itemStmt->execute([$saleId, $item['id'], $item['qty'], $item['price'], $item['remark'], $quantityTaken]);
@@ -181,7 +201,13 @@ class SaleService
                 // Create TBT record for:
                 //   Any TBT or Utang items where the customer didn't take everything immediately
                 if (($item['remark'] === 'tbt' || $item['remark'] === 'utang') && $quantityPending > 0) {
-                    $tbtStmt->execute([$saleItemId, $customerName, $quantityPending]);
+                    if ($tbtCustomerRow === null) {
+                        $tbtCustomerRow = $tbtLedgerService->resolveOrCreateRow($customerName, $customerPhone);
+                    }
+                    $tbtCustId = $tbtCustomerRow ? (int) $tbtCustomerRow['id'] : null;
+                    $tbtCustName = $tbtCustomerRow ? $tbtCustomerRow['name'] : $customerName;
+                    $tbtCustPhone = $customerPhone ?: ($tbtCustomerRow['phone'] ?? null);
+                    $tbtStmt->execute([$saleItemId, $tbtCustId, $tbtCustName, $tbtCustPhone, $quantityPending]);
                 }
 
                 $updateStockStmt->execute([$item['qty'], $item['id']]);

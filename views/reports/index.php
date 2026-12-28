@@ -33,10 +33,13 @@ ob_start();
             <label for="end_date" class="block text-sm font-medium text-text-primary">End Date</label>
             <input type="date" name="end_date" id="end_date" value="<?= e($endDate) ?>" class="mt-1 block w-full rounded-md border-border shadow-sm focus:border-primary focus:ring-primary sm:text-sm border px-3 py-2">
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <button type="submit" class="inline-flex justify-center flex-1 rounded-md border border-transparent bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
                 Generate Report
             </button>
+            <a href="<?= url('/reports/monitor') ?>?filter_type=<?= e($filterType) ?>&start_date=<?= e($startDate) ?>&end_date=<?= e($endDate) ?>" class="inline-flex items-center justify-center flex-1 rounded-md border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary shadow-sm hover:bg-primary/20 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+                <i data-lucide="clipboard-check" class="h-4 w-4 mr-2"></i> Stock & Cash Monitor
+            </a>
             <a href="<?= url('/reports/print') ?>?filter_type=<?= e($filterType) ?>&start_date=<?= e($startDate) ?>&end_date=<?= e($endDate) ?>" target="_blank" class="inline-flex justify-center flex-1 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
                 <i data-lucide="printer" class="h-4 w-4 mr-2"></i> Print Report
             </a>

@@ -63,23 +63,14 @@ class CustomerDeliveryController
         ]);
     }
 
-    // GET /deliveries/{id}
-    public function show(Request $request, string $id): Response
-    {
-        $delivery = $this->service->find((int)$id);
-        if (!$delivery) {
-            return new Response('Delivery not found.', 404);
-        }
-
-        return View::render('customer-deliveries/show', [
-            'delivery' => $delivery,
-            'title'    => 'Delivery Details – ' . $delivery['receipt_no'],
-        ]);
-    }
-
     // GET /deliveries/create
     public function create(Request $request): Response
     {
+        $debtorService = new \App\Services\DebtorService();
+        $debtors = $debtorService->getAllForAutocomplete();
+        $prefillDebtorId = (int) $request->input('debtor_id', 0);
+        $prefillDebtor = $prefillDebtorId > 0 ? $debtorService->findById($prefillDebtorId) : null;
+
         $pdo      = Database::getInstance();
         $variants = $pdo->query("
             SELECT rv.id, rv.name, rv.unit, rp.current_price as unit_price,
@@ -92,8 +83,10 @@ class CustomerDeliveryController
         ")->fetchAll();
 
         return View::render('customer-deliveries/create', [
-            'variants' => $variants,
-            'title'    => 'New Delivery',
+            'variants'      => $variants,
+            'debtors'       => $debtors,
+            'prefillDebtor' => $prefillDebtor,
+            'title'         => 'New Delivery',
         ]);
     }
 
@@ -101,6 +94,7 @@ class CustomerDeliveryController
     public function store(Request $request): Response
     {
         $customerName  = trim($_POST['customer_name'] ?? '');
+        $customerPhone = trim($_POST['customer_phone'] ?? '') ?: null;
         $deliveryDate  = $_POST['delivery_date'] ?? date('Y-m-d');
         $paymentType   = $_POST['payment_type'] ?? 'cash';
         $notes         = trim($_POST['notes'] ?? '');
@@ -143,6 +137,7 @@ class CustomerDeliveryController
 
         $result = $this->service->create([
             'customer_name'   => $customerName,
+            'customer_phone'  => $customerPhone,
             'delivery_date'   => $deliveryDate,
             'payment_type'    => $paymentType,
             'amount_tendered' => isset($_POST['amount_tendered']) ? (float)$_POST['amount_tendered'] : 0.0,
@@ -158,6 +153,21 @@ class CustomerDeliveryController
 
         $_SESSION['error'] = 'Failed to save delivery: ' . $result['error'];
         return Response::redirect(url('/deliveries/create'));
+    }
+
+    // GET /deliveries/{id}
+    public function show(Request $request, string $id): Response
+    {
+        $delivery = $this->service->find((int)$id);
+        if (!$delivery) {
+            $_SESSION['error'] = 'Delivery record not found.';
+            return Response::redirect(url('/deliveries'));
+        }
+
+        return View::render('customer-deliveries/show', [
+            'delivery' => $delivery,
+            'title'    => 'Delivery Details – ' . $delivery['receipt_no'],
+        ]);
     }
 
     // GET /deliveries/{id}/receipt

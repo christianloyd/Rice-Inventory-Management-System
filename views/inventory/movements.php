@@ -16,7 +16,7 @@ ob_start();
     <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
         <a href="<?= url('/inventory') ?>" class="inline-flex items-center justify-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
             <i data-lucide="arrow-left" class="-ml-1 mr-2 h-5 w-5 text-text-muted"></i>
-            Inventory Overview
+            Back to Inventory
         </a>
     </div>
 </div>

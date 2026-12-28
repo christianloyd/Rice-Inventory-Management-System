@@ -64,7 +64,22 @@ ob_start();
             <div class="text-right">
                 <p class="text-sm text-text-muted mb-1">Invoice Number: <span class="font-mono font-medium text-text-primary"><?= e($sale['transaction_no']) ?></span></p>
                 <p class="text-sm text-text-muted mb-1">Date: <span class="font-medium text-text-primary"><?= date('F j, Y g:i A', strtotime($sale['created_at'])) ?></span></p>
-                <p class="text-sm text-text-muted">Cashier: <span class="font-medium text-text-primary"><?= e($sale['cashier_name']) ?></span></p>
+                <p class="text-sm text-text-muted mb-1">Cashier: <span class="font-medium text-text-primary"><?= e($sale['cashier_name']) ?></span></p>
+                <p class="text-sm text-text-muted mb-1">Payment: 
+                    <?php if ($sale['payment_method'] === 'cheque'): ?>
+                        <span class="inline-flex items-center rounded bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                            Cheque
+                        </span>
+                    <?php else: ?>
+                        <span class="font-medium uppercase text-text-primary"><?= e($sale['payment_method']) ?></span>
+                    <?php endif; ?>
+                </p>
+                <?php if ($sale['payment_method'] === 'cheque' && !empty($sale['cheque_number'])): ?>
+                <p class="text-sm text-text-muted mb-1">Cheque Number: <span class="font-mono font-bold text-purple-700"><?= e($sale['cheque_number']) ?></span></p>
+                <?php if (!empty($sale['cheque_date'])): ?>
+                <p class="text-sm text-text-muted mb-1">Clearance Date: <span class="font-medium text-text-primary"><?= date('F j, Y', strtotime($sale['cheque_date'])) ?></span></p>
+                <?php endif; ?>
+                <?php endif; ?>
                 
                 <div class="mt-4 no-print">
                     <?php if($sale['status'] === 'completed'): ?>
@@ -83,6 +98,23 @@ ob_start();
             </div>
         </div>
     </div>
+
+    <?php if ($sale['payment_method'] === 'cheque'): ?>
+    <div class="mx-4 sm:mx-6 my-4 p-4 rounded-lg bg-purple-50 border border-purple-200">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center space-x-2">
+                <i data-lucide="check-square" class="h-5 w-5 text-purple-600"></i>
+                <span class="font-semibold text-sm text-purple-900">Paid by Cheque</span>
+            </div>
+            <div class="text-sm text-purple-800">
+                Cheque Number: <span class="font-mono font-bold bg-white px-2.5 py-1 rounded border border-purple-300 text-purple-900"><?= e($sale['cheque_number'] ?? 'N/A') ?></span>
+                <?php if (!empty($sale['cheque_date'])): ?>
+                <span class="ml-3 text-xs text-purple-700">Clearance Date: <strong><?= date('F j, Y', strtotime($sale['cheque_date'])) ?></strong></span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Items Table -->
     <div class="px-4 py-5 sm:px-6">
@@ -141,9 +173,20 @@ ob_start();
                 <dt>Total Amount</dt>
                 <dd class="text-right">₱<?= number_format($sale['total_amount'], 2) ?></dd>
             </div>
-            <?php $isCheque = ($sale['payment_method'] ?? '') === 'cheque'; ?>
+            <?php if ($sale['payment_method'] === 'cheque'): ?>
+            <div class="flex justify-between text-purple-700 font-medium">
+                <dt>Cheque Tendered <?= !empty($sale['cheque_number']) ? '(' . e($sale['cheque_number']) . ')' : '' ?></dt>
+                <dd class="text-right font-semibold">₱<?= number_format($sale['amount_tendered'], 2) ?></dd>
+            </div>
+            <?php if (!empty($sale['cheque_date'])): ?>
+            <div class="flex justify-between text-xs text-text-muted">
+                <dt>Cheque Clearance Date</dt>
+                <dd class="text-right"><?= date('F j, Y', strtotime($sale['cheque_date'])) ?></dd>
+            </div>
+            <?php endif; ?>
+            <?php else: ?>
             <div class="flex justify-between">
-                <dt><?= $isCheque ? 'Cheque Amount' : 'Cash Tendered' ?></dt>
+                <dt>Cash Tendered</dt>
                 <dd class="text-text-primary text-right">₱<?= number_format($sale['amount_tendered'], 2) ?></dd>
             </div>
             <div class="flex justify-between pt-3 border-t border-border mt-3">
@@ -151,51 +194,10 @@ ob_start();
                 <?php $change = $sale['amount_tendered'] - $sale['total_amount']; ?>
                 <dd class="text-text-primary text-right font-medium <?= $change > 0 ? 'text-success' : '' ?>">₱<?= number_format(max(0, $change), 2) ?></dd>
             </div>
-
-            <!-- Payment Method Badge -->
-            <div class="flex justify-between pt-3 border-t border-border mt-3">
-                <dt class="font-medium text-text-primary">Payment Method</dt>
-                <dd class="text-right">
-                    <?php if ($isCheque): ?>
-                        <span class="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-700">
-                            <i data-lucide="file-check" class="h-3 w-3"></i> Cheque
-                        </span>
-                    <?php elseif (($sale['payment_method'] ?? '') === 'cash'): ?>
-                        <span class="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                            <i data-lucide="banknote" class="h-3 w-3"></i> Cash
-                        </span>
-                    <?php else: ?>
-                        <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">
-                            <?= e(ucfirst($sale['payment_method'] ?? '—')) ?>
-                        </span>
-                    <?php endif; ?>
-                </dd>
-            </div>
+            <?php endif; ?>
         </dl>
     </div>
-
-    <!-- Cheque Information Box -->
-    <?php if ($isCheque): ?>
-    <div class="px-4 py-5 sm:px-6 border-t border-border">
-        <div class="rounded-lg border-2 border-purple-300 bg-purple-50 p-4">
-            <p class="font-bold text-sm text-purple-700 uppercase tracking-wide mb-3 flex items-center gap-2">
-                <i data-lucide="file-check" class="h-4 w-4"></i>
-                Cheque Payment Details
-            </p>
-            <div class="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                    <p class="text-xs text-text-muted uppercase tracking-wide">Cheque Number</p>
-                    <p class="font-semibold text-text-primary font-mono"><?= e($sale['cheque_number'] ?? 'N/A') ?></p>
-                </div>
-                <div>
-                    <p class="text-xs text-text-muted uppercase tracking-wide">Expected Clearance Date</p>
-                    <p class="font-semibold text-text-primary"><?= !empty($sale['cheque_date']) ? date('F j, Y', strtotime($sale['cheque_date'])) : 'N/A' ?></p>
-                </div>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-
+    
     <?php if ($sale['notes']): ?>
     <div class="px-4 py-5 sm:px-6 border-t border-border bg-surface text-sm text-text-muted">
         <strong>Notes:</strong><br>

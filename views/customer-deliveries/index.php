@@ -100,16 +100,21 @@ ob_start();
                                     <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold <?= $badgeClass ?>"><?= $badgeText ?></span>
                                 </td>
                                 <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                                    <a href="<?= url('/deliveries/' . $d['id']) ?>" title="View details"
-                                       class="text-primary hover:text-primary-hover transition-colors inline-block p-1 mr-1">
-                                        <i data-lucide="eye" class="h-5 w-5"></i>
-                                    </a>
-                                    <?php if (!$isCancelled): ?>
-                                    <a href="<?= url('/deliveries/' . $d['id'] . '/receipt') ?>" target="_blank" title="Print receipt"
-                                       class="text-text-muted hover:text-primary transition-colors inline-block p-1">
-                                        <i data-lucide="printer" class="h-5 w-5"></i>
-                                    </a>
-                                    <?php endif; ?>
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a href="<?= url('/deliveries/' . $d['id']) ?>" 
+                                           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border border-border bg-surface text-text-primary hover:bg-background hover:text-primary transition-colors shadow-sm"
+                                           title="View delivery details">
+                                            <i data-lucide="eye" class="h-3.5 w-3.5 text-primary"></i>
+                                            <span>View</span>
+                                        </a>
+                                        <?php if (!$isCancelled): ?>
+                                        <a href="<?= url('/deliveries/' . $d['id'] . '/receipt') ?>" target="_blank" title="Print receipt"
+                                           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border border-border bg-surface text-text-muted hover:text-text-primary hover:bg-background transition-colors shadow-sm">
+                                            <i data-lucide="printer" class="h-3.5 w-3.5"></i>
+                                            <span class="sr-only sm:not-sr-only">Receipt</span>
+                                        </a>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                             </tr>
                             <?php endforeach; ?>

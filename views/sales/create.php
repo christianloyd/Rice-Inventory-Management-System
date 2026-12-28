@@ -94,7 +94,8 @@ ob_start();
                     </div>
 
                     <!-- Hidden inputs handled by sidebar submit -->
-                    <input type="hidden" name="customer_name" id="hidden_customer" value="Walk-in Customer">
+                    <input type="hidden" name="customer_name" id="hidden_customer" value="<?= e($prefillDebtor['name'] ?? 'Walk-in Customer') ?>">
+                    <input type="hidden" name="customer_phone" id="hidden_customer_phone" value="<?= e($prefillDebtor['phone'] ?? '') ?>">
                     <input type="hidden" name="payment_method" id="hidden_payment_method" value="cash">
                     <input type="hidden" name="cheque_number" id="hidden_cheque_number" value="">
                     <input type="hidden" name="cheque_date" id="hidden_cheque_date" value="">
@@ -113,9 +114,35 @@ ob_start();
                 <h3 class="text-lg font-medium leading-6 text-text-primary border-b border-border pb-4 mb-4">Checkout Summary</h3>
                 
                 <div class="space-y-4">
+                    <div class="relative" id="posDebtorAutocompleteWrap">
+                        <div class="flex items-center justify-between">
+                            <label for="display_customer" class="block text-sm font-medium text-text-primary">Customer Name</label>
+                            <span id="posDebtorMatchBadge" class="hidden inline-flex items-center rounded-full bg-status-successBg px-2 py-0.5 text-[10px] font-bold text-success">
+                                Existing Account Matched
+                            </span>
+                        </div>
+                        <input
+                            type="text"
+                            id="display_customer"
+                            value="<?= e($prefillDebtor['name'] ?? 'Walk-in Customer') ?>"
+                            autocomplete="off"
+                            onfocus="showPosDebtorSuggestions(this.value)"
+                            oninput="document.getElementById('hidden_customer').value = this.value; showPosDebtorSuggestions(this.value); calculatePosTotals();"
+                            class="mt-1 block w-full rounded-md border-border shadow-sm focus:border-primary focus:ring-primary sm:text-sm px-3 py-2 border"
+                        >
+                        <div id="posDebtorSuggestions" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface shadow-lg divide-y divide-border/70"></div>
+                    </div>
+
                     <div>
-                        <label for="display_customer" class="block text-sm font-medium text-text-primary">Customer Name</label>
-                        <input type="text" id="display_customer" value="Walk-in Customer" oninput="document.getElementById('hidden_customer').value = this.value; calculatePosTotals();" class="mt-1 block w-full rounded-md border-border shadow-sm focus:border-primary focus:ring-primary sm:text-sm px-3 py-2 border">
+                        <label for="display_customer_phone" class="block text-xs font-medium text-text-muted">Customer Phone (optional, saved on Utang account)</label>
+                        <input
+                            type="text"
+                            id="display_customer_phone"
+                            value="<?= e($prefillDebtor['phone'] ?? '') ?>"
+                            placeholder="e.g. 0917-123-4567"
+                            oninput="document.getElementById('hidden_customer_phone').value = this.value;"
+                            class="mt-1 block w-full rounded-md border-border shadow-sm focus:border-primary focus:ring-primary sm:text-sm px-3 py-1.5 border"
+                        >
                     </div>
 
                     <div>
@@ -518,6 +545,11 @@ ob_start();
             chequeBlock.classList.remove('hidden');
             tenderedBlock.classList.remove('hidden');
             changeRow.classList.remove('hidden');
+            const tenderedInput = document.getElementById('display_tendered');
+            if ((!tenderedInput.value || parseFloat(tenderedInput.value) === 0) && currentTotal > 0) {
+                tenderedInput.value = currentTotal.toFixed(2);
+                document.getElementById('hidden_tendered').value = currentTotal.toFixed(2);
+            }
         } else {
             chequeBlock.classList.add('hidden');
             tenderedBlock.classList.remove('hidden');
@@ -540,9 +572,14 @@ ob_start();
                 showAlertModal("Missing Details", "Please complete all Cheque details before completing the sale.", "error");
                 return;
             }
+            if (!displayTend.value || parseFloat(displayTend.value) === 0) {
+                displayTend.value = currentTotal.toFixed(2);
+            }
         }
 
         if (displayCust) document.getElementById('hidden_customer').value = displayCust.value;
+        const displayCustPhone = document.getElementById('display_customer_phone');
+        if (displayCustPhone) document.getElementById('hidden_customer_phone').value = displayCustPhone.value;
         document.getElementById('hidden_payment_method').value = method;
         document.getElementById('hidden_cheque_number').value = displayChqNo.value;
         document.getElementById('hidden_cheque_date').value = displayChqDate.value;
@@ -552,6 +589,98 @@ ob_start();
         if (displayDate) document.getElementById('hidden_sale_date').value = displayDate.value;
         document.getElementById('posForm').submit();
     }
+
+    // ── Anti-Redundancy Existing Debtor Autocomplete ──────────────────────────
+    const existingPosDebtors = <?= json_encode(array_map(static fn($d) => [
+        'id'      => (int) $d['id'],
+        'name'    => $d['name'],
+        'phone'   => $d['phone'] ?? '',
+        'balance' => (float) ($d['balance'] ?? 0),
+    ], $debtors ?? [])) ?>;
+
+    function normDebtorStr(str) {
+        return (str || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function showPosDebtorSuggestions(val) {
+        const listEl = document.getElementById('posDebtorSuggestions');
+        const badgeEl = document.getElementById('posDebtorMatchBadge');
+        if (!listEl) return;
+
+        const q = normDebtorStr(val);
+        const exact = existingPosDebtors.find(d => normDebtorStr(d.name) === q);
+        if (badgeEl) {
+            badgeEl.classList.toggle('hidden', !exact);
+        }
+
+        const filtered = existingPosDebtors.filter(d => {
+            if (!q || q === 'walk-in customer') return true;
+            return normDebtorStr(d.name).includes(q) || (d.phone && d.phone.toLowerCase().includes(q));
+        }).slice(0, 12);
+
+        if (filtered.length === 0) {
+            listEl.classList.add('hidden');
+            return;
+        }
+
+        listEl.innerHTML = filtered.map((d, i) => `
+            <button type="button" data-idx="${i}" class="pos-debtor-opt w-full px-3 py-2 text-left hover:bg-background flex items-center justify-between gap-2 text-xs">
+                <div>
+                    <div class="font-bold text-text-primary">${escapeHtmlPos(d.name)}</div>
+                    <div class="text-[11px] text-text-muted">${d.phone ? escapeHtmlPos(d.phone) : 'No phone'}</div>
+                </div>
+                <span class="font-semibold tabular-nums ${d.balance > 0 ? 'text-error' : 'text-success'}">
+                    Bal: ₱${d.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+            </button>
+        `).join('');
+
+        listEl.querySelectorAll('.pos-debtor-opt').forEach((btn, idx) => {
+            btn.addEventListener('click', () => {
+                const chosen = filtered[idx];
+                const custIn = document.getElementById('display_customer');
+                const phoneIn = document.getElementById('display_customer_phone');
+                custIn.value = chosen.name;
+                document.getElementById('hidden_customer').value = chosen.name;
+                if (phoneIn && chosen.phone) {
+                    phoneIn.value = chosen.phone;
+                    document.getElementById('hidden_customer_phone').value = chosen.phone;
+                }
+                if (badgeEl) badgeEl.classList.remove('hidden');
+                listEl.classList.add('hidden');
+                calculatePosTotals();
+            });
+        });
+
+        listEl.classList.remove('hidden');
+    }
+
+    function escapeHtmlPos(s) {
+        const d = document.createElement('div');
+        d.textContent = s || '';
+        return d.innerHTML;
+    }
+
+    document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('posDebtorAutocompleteWrap');
+        const listEl = document.getElementById('posDebtorSuggestions');
+        if (wrap && listEl && !wrap.contains(e.target)) {
+            listEl.classList.add('hidden');
+        }
+    });
+
+    <?php if (!empty($prefillDebtor)): ?>
+    document.addEventListener('DOMContentLoaded', function () {
+        const firstRemark = document.querySelector('select[name="remarks[]"]');
+        if (firstRemark) {
+            firstRemark.value = '<?= e($prefillMode ?? 'utang') ?>';
+            toggleQtyTaken(firstRemark);
+            calculatePosTotals();
+        }
+        const badgeEl = document.getElementById('posDebtorMatchBadge');
+        if (badgeEl) badgeEl.classList.remove('hidden');
+    });
+    <?php endif; ?>
 </script>
 
 <?php 

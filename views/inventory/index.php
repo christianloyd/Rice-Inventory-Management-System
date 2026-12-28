@@ -7,7 +7,11 @@ ob_start();
     <div class="sm:flex-auto">
         <p class="text-sm text-text-muted">Current stock levels for all registered rice variants.</p>
     </div>
-    <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
+    <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none flex flex-wrap items-center gap-2">
+        <a href="<?= url('/inventory/monitor') ?>" class="inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
+            <i data-lucide="clipboard-check" class="-ml-1 mr-2 h-5 w-5"></i>
+            Daily / Weekly Monitor
+        </a>
         <a href="<?= url('/inventory/movements') ?>" class="inline-flex items-center justify-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
             <i data-lucide="activity" class="-ml-1 mr-2 h-5 w-5 text-text-muted"></i>
             Global Ledger

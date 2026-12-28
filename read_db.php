@@ -1,9 +1,6 @@
 <?php
 require __DIR__ . '/vendor/autoload.php';
-Dotenv\Dotenv::createImmutable(__DIR__)->safeLoad();
 $pdo = \App\Support\Database::getInstance();
-
-echo "--- CUSTOMER DELIVERY ITEMS COLUMNS ---\n";
-foreach ($pdo->query("DESCRIBE customer_delivery_items")->fetchAll(PDO::FETCH_ASSOC) as $c) {
-    echo $c['Field'] . ' (' . $c['Type'] . ")\n";
+foreach ($pdo->query('SELECT id, name, unit FROM rice_variants')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+    echo $r['id'] . ' | ' . $r['name'] . ' | ' . $r['unit'] . "\n";
 }

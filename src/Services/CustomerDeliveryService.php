@@ -37,14 +37,26 @@ class CustomerDeliveryService
     // ─── Create a new customer delivery ───────────────────────────────────────
     public function create(array $data): array
     {
+        $debtorService = new DebtorService();
         try {
             $this->pdo->beginTransaction();
 
             $date       = $data['delivery_date'];
             $receiptNo  = $this->generateReceiptNo($date);
-            $payType    = $data['payment_type']; // 'cash' | 'utang'
+            $payType    = $data['payment_type']; // 'cash' | 'utang' | 'owner'
             $items      = $data['items'];         // array of {rice_variant_id, quantity, unit_price}
             $userId     = $data['recorded_by'];
+            $customerName = trim((string) ($data['customer_name'] ?? ''));
+            $customerPhone = $data['customer_phone'] ?? null;
+
+            $debtorId = null;
+            if ($payType === 'utang') {
+                $debtorRow = $debtorService->resolveOrCreateRow($customerName, $customerPhone);
+                if ($debtorRow) {
+                    $debtorId = (int) $debtorRow['id'];
+                    $customerName = $debtorRow['name'];
+                }
+            }
 
             // ── Calculate total and discount ─────────────────────────────────
             $total = 0;
@@ -99,13 +111,14 @@ class CustomerDeliveryService
 
             $stmt = $this->pdo->prepare("
                 INSERT INTO customer_deliveries
-                    (receipt_no, customer_name, delivery_date, payment_type,
+                    (receipt_no, customer_name, debtor_id, delivery_date, payment_type,
                      total_amount, amount_paid, balance, pay_status, notes, recorded_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
                 $receiptNo,
-                $data['customer_name'],
+                $customerName,
+                $debtorId,
                 $date,
                 $payType,
                 $total,
@@ -122,10 +135,10 @@ class CustomerDeliveryService
             if ($payType !== 'owner') {
                 $saleStmt = $this->pdo->prepare("
                     INSERT INTO sales
-                        (transaction_no, customer_name, sale_date, total_amount,
+                        (transaction_no, customer_name, debtor_id, sale_date, total_amount,
                          discount, amount_tendered, payment_method, payment_status,
                          status, notes, recorded_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)
                 ");
                 
                 $saleAmountTendered = $payType === 'cash' ? ($data['amount_tendered'] ?? $total) : 0;
@@ -133,7 +146,8 @@ class CustomerDeliveryService
                 
                 $saleStmt->execute([
                     $receiptNo,
-                    $data['customer_name'],
+                    $customerName,
+                    $debtorId,
                     $date,
                     $total,
                     $totalDiscount,
@@ -215,6 +229,7 @@ class CustomerDeliveryService
     // ─── Record a payment on an utang delivery ────────────────────────────────
     public function pay(int $id, float $amount, int $userId): array
     {
+        $debtorService = new DebtorService();
         try {
             $this->pdo->beginTransaction();
 
@@ -230,19 +245,19 @@ class CustomerDeliveryService
             if ($row['pay_status'] === 'paid') {
                 throw new \RuntimeException('This delivery is already fully paid.');
             }
-            if ($amount <= 0 || $amount > $row['balance']) {
+            if ($amount <= 0 || $amount > ($row['balance'] + 0.01)) {
                 throw new \RuntimeException('Invalid payment amount.');
             }
 
             $newAmountPaid = round((float)$row['amount_paid'] + $amount, 2);
-            $newBalance    = round((float)$row['total_amount'] - $newAmountPaid, 2);
-            $newStatus     = $newBalance <= 0 ? 'paid' : 'outstanding';
+            $newBalance    = max(0.0, round((float)$row['total_amount'] - $newAmountPaid, 2));
+            $newStatus     = $newBalance <= 0.009 ? 'paid' : 'outstanding';
 
             $this->pdo->prepare("
                 UPDATE customer_deliveries
                 SET amount_paid = ?, balance = ?, pay_status = ?
                 WHERE id = ?
-            ")->execute([$newAmountPaid, max(0, $newBalance), $newStatus, $id]);
+            ")->execute([$newAmountPaid, $newBalance, $newStatus, $id]);
 
             $this->pdo->prepare("
                 INSERT INTO customer_delivery_payments
@@ -250,31 +265,39 @@ class CustomerDeliveryService
                 VALUES (?, ?, ?)
             ")->execute([$id, $amount, $userId]);
 
-            // If fully paid, create a sale record for the paid amount
-            if ($newStatus === 'paid' && $row['payment_type'] === 'utang') {
-                $saleStmt = $this->pdo->prepare("
-                    INSERT INTO sales
-                        (transaction_no, customer_name, sale_date, total_amount,
-                         discount, amount_tendered, payment_method, payment_status,
-                         status, notes, recorded_by)
-                    VALUES (?, ?, CURDATE(), ?, 0, ?, 'cash', 'paid', 'completed', ?, ?)
-                ");
-                $saleStmt->execute([
-                    $row['receipt_no'] . '-P',
-                    $row['customer_name'],
-                    $row['total_amount'],
-                    $row['total_amount'],
-                    "Utang payment settled - {$row['receipt_no']}",
+            // Sync payment with the mirrored Utang sale & Debtor AR Ledger
+            $sStmt = $this->pdo->prepare("SELECT id, debtor_id FROM sales WHERE transaction_no = ? LIMIT 1 FOR UPDATE");
+            $sStmt->execute([$row['receipt_no']]);
+            $linkedSale = $sStmt->fetch();
+            if ($linkedSale) {
+                $debtorId = $linkedSale['debtor_id'] ?: ($row['debtor_id'] ?? null);
+                $this->pdo->prepare("
+                    INSERT INTO utang_payments
+                        (sale_id, debtor_id, amount_paid, recorded_by, payment_date, payment_method, reference_note)
+                    VALUES (?, ?, ?, ?, CURDATE(), 'Cash', ?)
+                ")->execute([
+                    $linkedSale['id'],
+                    $debtorId,
+                    $amount,
                     $userId,
+                    "Delivery payment ({$row['receipt_no']})",
                 ]);
+
+                $this->pdo->prepare("
+                    UPDATE sales
+                    SET payment_status = ?, amount_tendered = amount_tendered + ?
+                    WHERE id = ?
+                ")->execute([$newStatus, $amount, $linkedSale['id']]);
             }
 
             $this->pdo->commit();
 
-            return ['success' => true, 'new_balance' => max(0, $newBalance), 'pay_status' => $newStatus];
+            return ['success' => true, 'new_balance' => $newBalance, 'pay_status' => $newStatus];
 
         } catch (\Throwable $e) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             return ['success' => false, 'error' => $e->getMessage()];
         }
     }
@@ -324,13 +347,23 @@ class CustomerDeliveryService
         if (!$delivery) return null;
 
         $istmt = $this->pdo->prepare("
-            SELECT cdi.*, rv.name as variant_name
+            SELECT cdi.*, rv.name as variant_name, rv.unit
             FROM customer_delivery_items cdi
             JOIN rice_variants rv ON cdi.rice_variant_id = rv.id
             WHERE cdi.delivery_id = ?
         ");
         $istmt->execute([$id]);
         $delivery['items'] = $istmt->fetchAll();
+
+        $pstmt = $this->pdo->prepare("
+            SELECT cdp.*, u.full_name as recorder_name
+            FROM customer_delivery_payments cdp
+            LEFT JOIN users u ON cdp.recorded_by = u.id
+            WHERE cdp.delivery_id = ?
+            ORDER BY cdp.paid_at DESC, cdp.id DESC
+        ");
+        $pstmt->execute([$id]);
+        $delivery['payments'] = $pstmt->fetchAll();
 
         return $delivery;
     }

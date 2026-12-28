@@ -19,128 +19,136 @@ ob_start();
     </div>
 </div>
 
-<?php
-// Build a clean query-string for pagination links
-$_qsBase = [];
-if ($search !== '')        $_qsBase['search']    = $search;
-if ($status !== 'all')     $_qsBase['status']    = $status;
-if ($payFilter !== 'all')  $_qsBase['pay']       = $payFilter;
-if ($dateFrom !== '')      $_qsBase['date_from'] = $dateFrom;
-if ($dateTo   !== '')      $_qsBase['date_to']   = $dateTo;
-$_qsStr = $_qsBase ? '&' . http_build_query($_qsBase) : '';
-?>
-
 <!-- Search & Filter Bar -->
-<form method="GET" action="<?= url('/sales') ?>" id="sales-filter-form" class="mt-6 space-y-3">
-
-    <!-- Row 1: Search + Status + Date Preset -->
-    <div class="flex flex-wrap items-center gap-3">
-        <!-- Search -->
-        <div class="relative flex-1 min-w-[180px] max-w-sm">
-            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <i data-lucide="search" class="h-4 w-4 text-text-muted"></i>
-            </div>
-            <input
-                type="text"
-                name="search"
-                id="sales-search"
-                value="<?= e($search) ?>"
-                placeholder="Search invoice or customer…"
-                autocomplete="off"
-                class="block w-full rounded-lg border border-border bg-surface py-2 pl-10 pr-10 text-sm text-text-primary placeholder-text-muted shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-            <?php if ($search !== ''): ?>
-            <a href="<?= url('/sales') ?>?status=<?= e($status) ?>&pay=<?= e($payFilter) ?>"
-               class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-primary" title="Clear search">
-                <i data-lucide="x" class="h-4 w-4"></i>
-            </a>
-            <?php endif; ?>
+<form method="GET" action="<?= url('/sales') ?>" class="mt-6 flex flex-wrap items-center gap-3">
+    <!-- Search Input -->
+    <div class="relative min-w-[240px] flex-1">
+        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+            <i data-lucide="search" class="h-4 w-4 text-text-muted"></i>
         </div>
+        <input
+            type="text"
+            name="search"
+            id="sales-search"
+            value="<?= e($search) ?>"
+            placeholder="Search invoice, customer, or cheque #…"
+            autocomplete="off"
+            class="block w-full rounded-lg border border-border bg-surface py-2 pl-10 pr-10 text-sm text-text-primary placeholder-text-muted shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        >
+        <?php if ($search !== ''): ?>
+        <a href="<?= url('/sales') ?>?status=<?= e($status) ?>&type=<?= e($type ?? 'all') ?>&date=<?= e($date ?? '') ?>"
+           class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-primary"
+           title="Clear search">
+            <i data-lucide="x" class="h-4 w-4"></i>
+        </a>
+        <?php endif; ?>
+    </div>
 
-        <!-- Transaction Status -->
-        <select name="status" id="sales-status" onchange="this.form.submit()"
-                class="rounded-lg border border-border bg-surface py-2 pl-3 pr-8 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
-            <option value="all"       <?= $status === 'all'       ? 'selected' : '' ?>>All Statuses</option>
+    <!-- Specific Date Filter -->
+    <div class="relative">
+        <input
+            type="date"
+            name="date"
+            id="sales-date"
+            value="<?= e($date ?? '') ?>"
+            onchange="this.form.submit()"
+            class="block rounded-lg border border-border bg-surface py-2 px-3 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            title="Filter by specific date"
+        >
+    </div>
+
+    <!-- Quick Daily / Today Filter Button -->
+    <div>
+        <?php 
+        $todayDate = date('Y-m-d');
+        $isTodayActive = (($date ?? '') === $todayDate);
+        $todayUrl = $isTodayActive 
+            ? url('/sales') . '?search=' . urlencode($search) . '&status=' . urlencode($status) . '&type=' . urlencode($type ?? 'all')
+            : url('/sales') . '?date=' . $todayDate . '&search=' . urlencode($search) . '&status=' . urlencode($status) . '&type=' . urlencode($type ?? 'all');
+        ?>
+        <a href="<?= $todayUrl ?>"
+           class="inline-flex items-center gap-1.5 rounded-lg border <?= $isTodayActive ? 'border-primary bg-primary text-white shadow' : 'border-border bg-surface text-text-primary hover:bg-background' ?> px-3 py-2 text-sm font-medium shadow-sm transition-colors whitespace-nowrap"
+           title="<?= $isTodayActive ? 'Click to show all dates' : 'Filter to show only today’s sales' ?>">
+            <i data-lucide="calendar" class="h-4 w-4"></i>
+            <?= $isTodayActive ? 'Today’s Sales (Active)' : 'Today’s Sales' ?>
+        </a>
+    </div>
+
+    <!-- Type Filter -->
+    <div>
+        <select name="type" id="sales-type" onchange="this.form.submit()" class="block rounded-lg border border-border bg-surface py-2 pl-3 pr-10 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+            <option value="all" <?= ($type ?? 'all') === 'all' ? 'selected' : '' ?>>All Types</option>
+            <option value="cash" <?= ($type ?? 'all') === 'cash' ? 'selected' : '' ?>>Cash</option>
+            <option value="cheque" <?= ($type ?? 'all') === 'cheque' ? 'selected' : '' ?>>Cheque</option>
+            <option value="utang" <?= ($type ?? 'all') === 'utang' ? 'selected' : '' ?>>Utang (Credit)</option>
+            <option value="tbt" <?= ($type ?? 'all') === 'tbt' ? 'selected' : '' ?>>To Be Taken (TBT)</option>
+        </select>
+    </div>
+
+    <!-- Status Filter -->
+    <div>
+        <select name="status" id="sales-status" onchange="this.form.submit()" class="block rounded-lg border border-border bg-surface py-2 pl-3 pr-10 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+            <option value="all" <?= $status === 'all' ? 'selected' : '' ?>>All Statuses</option>
             <option value="completed" <?= $status === 'completed' ? 'selected' : '' ?>>Completed</option>
             <option value="cancelled" <?= $status === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
             <option value="exchanged" <?= $status === 'exchanged' ? 'selected' : '' ?>>Exchanged</option>
         </select>
-
-        <!-- Today shortcut -->
-        <a href="<?= url('/sales') ?>?preset=today&status=<?= e($status) ?>&pay=<?= e($payFilter) ?>"
-           class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors
-                  <?= $datePreset === 'today' ? 'bg-primary border-primary text-white' : 'border-border bg-surface text-text-muted hover:bg-background' ?>">
-            <i data-lucide="calendar-check" class="h-4 w-4"></i> Today
-        </a>
-
-        <!-- Clear all filters -->
-        <?php $hasFilters = ($search !== '' || $status !== 'all' || $payFilter !== 'all' || $dateFrom !== '' || $dateTo !== '' || $datePreset !== ''); ?>
-        <?php if ($hasFilters): ?>
-        <a href="<?= url('/sales') ?>" class="text-xs text-primary hover:underline ml-auto">Clear all filters</a>
-        <?php endif; ?>
     </div>
-
-    <!-- Row 2: Date Range -->
-    <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2 text-sm text-text-muted">
-            <i data-lucide="calendar" class="h-4 w-4"></i>
-            <span>From</span>
-            <input type="date" name="date_from" id="date_from"
-                   value="<?= e($dateFrom) ?>"
-                   class="rounded-lg border border-border bg-surface py-1.5 px-3 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
-        </div>
-        <div class="flex items-center gap-2 text-sm text-text-muted">
-            <span>To</span>
-            <input type="date" name="date_to" id="date_to"
-                   value="<?= e($dateTo) ?>"
-                   class="rounded-lg border border-border bg-surface py-1.5 px-3 text-sm text-text-primary shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
-        </div>
-        <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text-primary hover:bg-background transition-colors">
-            <i data-lucide="filter" class="h-4 w-4"></i> Apply
-        </button>
-    </div>
-
-    <!-- Row 3: Payment type pills -->
-    <div class="flex flex-wrap items-center gap-1">
-        <?php
-        $payOptions = [
-            'all'    => ['label' => 'All Types', 'icon' => 'layers'],
-            'cash'   => ['label' => 'Cash',      'icon' => 'banknote'],
-            'cheque' => ['label' => 'Cheque',    'icon' => 'file-check'],
-            'utang'  => ['label' => 'Utang',     'icon' => 'credit-card'],
-            'tbt'    => ['label' => 'TBT',       'icon' => 'clock'],
-        ];
-        foreach ($payOptions as $val => $opt):
-            $isActive = $payFilter === $val;
-            $qs = '?pay=' . $val;
-            if ($search  !== '') $qs .= '&search='    . urlencode($search);
-            if ($status  !== 'all') $qs .= '&status=' . urlencode($status);
-            if ($dateFrom !== '')   $qs .= '&date_from=' . urlencode($dateFrom);
-            if ($dateTo  !== '')    $qs .= '&date_to='   . urlencode($dateTo);
-        ?>
-        <a href="<?= url('/sales') . $qs ?>"
-           class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors
-                  <?= $isActive ? 'bg-primary text-white shadow-sm' : 'bg-surface border border-border text-text-muted hover:bg-background' ?>">
-            <i data-lucide="<?= $opt['icon'] ?>" class="h-3.5 w-3.5"></i>
-            <?= $opt['label'] ?>
-        </a>
-        <?php endforeach; ?>
-    </div>
-
 </form>
 
-<?php if ($hasFilters || $search !== '' || $status !== 'all'): ?>
+<?php if (!empty($date)): ?>
+<!-- Daily Sales Summary Banner -->
+<div class="mt-4 rounded-lg bg-surface border border-primary/30 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="flex items-center space-x-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <i data-lucide="calendar-check" class="h-5 w-5"></i>
+        </div>
+        <div>
+            <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-text-primary">
+                    Daily Sales: <?= date('F j, Y', strtotime($date)) ?>
+                </h3>
+                <?php if ($date === date('Y-m-d')): ?>
+                    <span class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">TODAY</span>
+                <?php endif; ?>
+            </div>
+            <p class="text-xs text-text-muted mt-0.5">
+                Showing sales transactions specifically for this date.
+            </p>
+        </div>
+    </div>
+    <div class="flex items-center gap-6 divide-x divide-border">
+        <div>
+            <span class="block text-xs font-medium text-text-muted">Day's Net Revenue</span>
+            <span class="text-lg font-bold text-primary">₱<?= number_format($totalAmountSum ?? 0, 2) ?></span>
+        </div>
+        <div class="pl-6">
+            <span class="block text-xs font-medium text-text-muted">Transactions</span>
+            <span class="text-lg font-bold text-text-primary"><?= $total ?></span>
+        </div>
+        <div class="pl-6">
+            <a href="<?= url('/sales') ?>?search=<?= urlencode($search) ?>&status=<?= urlencode($status) ?>&type=<?= urlencode($type ?? 'all') ?>" 
+               class="inline-flex items-center rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-text-muted hover:text-text-primary hover:bg-surface transition-colors shadow-sm"
+               title="Clear date filter to see all historical records">
+                <i data-lucide="x" class="h-3.5 w-3.5 mr-1 text-text-muted"></i>
+                All Dates
+            </a>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($search !== '' || $status !== 'all' || ($type ?? 'all') !== 'all' || !empty($date)): ?>
 <p class="mt-2 text-xs text-text-muted">
     <?= $total ?> result<?= $total !== 1 ? 's' : '' ?> found.
 </p>
 <?php endif; ?>
 
-
 <div class="mt-4 flex flex-col">
     <div class="-my-2 -mx-4 overflow-x-auto sm:-mx-6 lg:-mx-8">
         <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8">
             <div class="overflow-hidden shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
-                <?php if (empty($sales) && !$hasFilters): ?>
+                <?php if (empty($sales) && $search === '' && $status === 'all' && ($type ?? 'all') === 'all' && empty($date)): ?>
                     <?php 
                         $title = "No sales records";
                         $message = "You haven't processed any sales yet.";
@@ -160,6 +168,7 @@ $_qsStr = $_qsBase ? '&' . http_build_query($_qsBase) : '';
                             <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-text-primary sm:pl-6">Invoice</th>
                             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Date / Cashier</th>
                             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Customer</th>
+                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Payment / Type</th>
                             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Total Amount</th>
                             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Status</th>
                             <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6">
@@ -180,6 +189,37 @@ $_qsStr = $_qsBase ? '&' . http_build_query($_qsBase) : '';
                                 <td class="whitespace-nowrap px-3 py-4 text-sm text-text-primary">
                                     <?= e($row['customer_name'] ?: 'Walk-in') ?>
                                 </td>
+                                <td class="whitespace-nowrap px-3 py-4 text-sm">
+                                    <div class="flex flex-wrap gap-1 items-center">
+                                        <?php if (($row['payment_method'] ?? '') === 'cheque'): ?>
+                                            <div class="flex flex-col">
+                                                <span class="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                    <i data-lucide="file-check-2" class="h-3 w-3 text-purple-600"></i>
+                                                    Cheque
+                                                </span>
+                                                <?php if (!empty($row['cheque_number'])): ?>
+                                                    <span class="text-[11px] font-mono font-semibold text-purple-700 mt-0.5" title="Cheque Number"><?= e($row['cheque_number']) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                                Cash
+                                            </span>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($row['has_utang'])): ?>
+                                            <span class="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+                                                Utang
+                                            </span>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($row['has_tbt'])): ?>
+                                            <span class="inline-flex items-center rounded bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-700/20">
+                                                TBT
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
                                 <td class="whitespace-nowrap px-3 py-4 text-sm font-semibold text-text-primary">
                                     ₱<?= number_format($row['total_amount'], 2) ?>
                                 </td>
@@ -190,9 +230,6 @@ $_qsStr = $_qsBase ? '&' . http_build_query($_qsBase) : '';
                                         <span class="inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold leading-5 text-blue-800">Exchanged</span>
                                     <?php else: ?>
                                         <span class="inline-flex rounded-full bg-status-cancelBg px-2 py-0.5 text-xs font-semibold leading-5 text-error">Cancelled</span>
-                                    <?php endif; ?>
-                                    <?php if (($row['payment_method'] ?? '') === 'cheque'): ?>
-                                        <span class="ml-1 inline-flex rounded-full bg-purple-100 px-2 py-0.5 text-xs font-semibold leading-5 text-purple-700">Cheque</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
@@ -222,13 +259,12 @@ $_qsStr = $_qsBase ? '&' . http_build_query($_qsBase) : '';
 
     <nav class="flex items-center gap-1" aria-label="Pagination">
         <?php
-        // Build base query string preserving all filters
+        // Build base query string preserving search & status & type & date
         $qs = '';
-        if ($search !== '')       $qs .= '&search='    . urlencode($search);
-        if ($status !== 'all')    $qs .= '&status='    . urlencode($status);
-        if ($payFilter !== 'all') $qs .= '&pay='       . urlencode($payFilter);
-        if ($dateFrom !== '')     $qs .= '&date_from=' . urlencode($dateFrom);
-        if ($dateTo !== '')       $qs .= '&date_to='   . urlencode($dateTo);
+        if ($search !== '') $qs .= '&search=' . urlencode($search);
+        if ($status !== 'all') $qs .= '&status=' . urlencode($status);
+        if (($type ?? 'all') !== 'all') $qs .= '&type=' . urlencode($type);
+        if (!empty($date)) $qs .= '&date=' . urlencode($date);
         $pageUrl = fn(int $p) => url('/sales') . '?page=' . $p . $qs;
         ?>
 

@@ -152,6 +152,12 @@ foreach ($copies as $copyIdx => $copyLabel):
             <span class="field-label">Name:</span>
             <span class="field-value"><?= e($sale['customer_name'] ?: 'Walk-in Customer') ?></span>
         </div>
+        <?php if (($sale['payment_method'] ?? '') === 'cheque'): ?>
+        <div class="field-row">
+            <span class="field-label">Payment:</span>
+            <span class="field-value">CHEQUE &mdash; <strong>No. <?= e($sale['cheque_number'] ?? 'N/A') ?></strong><?= !empty($sale['cheque_date']) ? ' (Clearance: ' . date('m/d/Y', strtotime($sale['cheque_date'])) . ')' : '' ?></span>
+        </div>
+        <?php endif; ?>
         <div class="field-row">
             <span class="field-label">Address:</span>
             <span class="field-value">&nbsp;</span>
@@ -238,36 +244,46 @@ foreach ($copies as $copyIdx => $copyLabel):
         <?php endif; ?>
 
         <?php 
-        $hasUtangHistory = false;
-        if (($sale['payment_method'] ?? '') === 'cheque') {
-            $hasUtangHistory = true;
-        } else {
-            foreach ($items as $itm) {
-                if (($itm['remark'] ?? '') === 'utang') {
-                    $hasUtangHistory = true;
-                    break;
-                }
+        $isCheque = (($sale['payment_method'] ?? '') === 'cheque');
+        $hasUtang = false;
+        foreach ($items as $itm) {
+            if (($itm['remark'] ?? '') === 'utang') {
+                $hasUtang = true;
+                break;
             }
         }
+        $isFullyPaid = ($sale['payment_status'] ?? '') === 'paid';
         ?>
 
-        <?php if ($hasUtangHistory): ?>
-        <?php $isFullyPaid = ($sale['payment_status'] ?? '') === 'paid'; ?>
-        <?php $isCheque    = ($sale['payment_method'] ?? '') === 'cheque'; ?>
-        <div style="border:2px dashed <?= $isCheque ? '#7c3aed' : ($isFullyPaid ? '#16a34a' : '#b91c1c') ?>;padding:8px 10px;margin:8px 0;font-size:9pt;<?= $isFullyPaid && !$isCheque ? 'background-color:#ebfdf0;' : ($isCheque ? 'background-color:#f5f3ff;' : '') ?>">
-            <?php if ($isCheque): ?>
-                <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#7c3aed;">★ CHEQUE PAYMENT ★</div>
-                <div>Cheque No.:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong><?= e($sale['cheque_number'] ?? 'N/A') ?></strong></div>
-                <div>Clearance Date:&nbsp;&nbsp;<?= !empty($sale['cheque_date']) ? date('m/d/Y', strtotime($sale['cheque_date'])) : 'N/A' ?></div>
-                <div style="margin-bottom:4px"></div>
-            <?php elseif ($isFullyPaid): ?>
+        <?php if ($isCheque): ?>
+        <div style="border:2px dashed #0284c7;padding:8px 10px;margin:8px 0;font-size:9pt;background-color:#f0f9ff;">
+            <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#0369a1;text-align:center;">
+                ★ CHEQUE PAYMENT <?= $isFullyPaid ? '(FULLY PAID)' : '' ?> ★
+            </div>
+            <div>Cheque No.:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong><?= e($sale['cheque_number'] ?? 'N/A') ?></strong></div>
+            <?php if (!empty($sale['cheque_date'])): ?>
+            <div>Clearance Date:&nbsp;&nbsp;<?= date('m/d/Y', strtotime($sale['cheque_date'])) ?></div>
+            <?php endif; ?>
+            <div style="margin-top:4px;border-top:1px solid #bae6fd;padding-top:4px;">
+                <div>Total Amount:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#8369;<?= number_format($sale['total_amount'], 2) ?></div>
+                <div>Cheque Tendered:&nbsp;&#8369;<?= number_format($sale['amount_tendered'], 2) ?></div>
+                <?php if (!$isFullyPaid): ?>
+                <div style="margin-top:2px;font-weight:700;color:#b91c1c;">
+                    Remaining Balance:&nbsp;&#8369;<?= number_format(max(0, $sale['total_amount'] - $sale['amount_tendered']), 2) ?>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php elseif ($hasUtang): ?>
+        <div style="border:2px dashed <?= $isFullyPaid ? '#16a34a' : '#b91c1c' ?>;padding:8px 10px;margin:8px 0;font-size:9pt;<?= $isFullyPaid ? 'background-color:#ebfdf0;' : '' ?>">
+            <?php if ($isFullyPaid): ?>
                 <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#16a34a;text-align:center;">★ FULLY PAID ★</div>
             <?php else: ?>
-                <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#b91c1c;">★ UTANG (CREDIT) ★</div>
+                <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#b91c1c;text-align:center;">★ UTANG (CREDIT) ★</div>
             <?php endif; ?>
             <div>Total Amount:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#8369;<?= number_format($sale['total_amount'], 2) ?></div>
             <div>Amount Paid:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#8369;<?= number_format($sale['amount_tendered'], 2) ?></div>
-            <?php if (!$isFullyPaid && !$isCheque): ?>
+            <?php if (!$isFullyPaid): ?>
             <div style="margin-top:4px;border-top:1px solid #b91c1c;padding-top:4px;font-weight:700;">
                 Remaining Balance:&nbsp;
                 &#8369;<?= number_format(max(0, $sale['total_amount'] - $sale['amount_tendered']), 2) ?>
@@ -281,7 +297,12 @@ foreach ($copies as $copyIdx => $copyLabel):
             <div>
                 <div class="ctrl-no-label">Control No.</div>
                 <div class="ctrl-no">No. <?= e($controlNumber) ?></div>
-                <div style="font-size: 8pt; color: #555; margin-top: 4px;"><strong><?= e($sale['transaction_no']) ?></strong></div>
+                <div style="font-size: 8pt; color: #555; margin-top: 4px;">
+                    <strong><?= e($sale['transaction_no']) ?></strong>
+                    <?php if (!empty($sale['cheque_number'])): ?>
+                        <div style="color: #0369a1; font-weight: bold; margin-top: 2px;">Cheque: <?= e($sale['cheque_number']) ?></div>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="sig-block">
                 <div class="sig-line"></div>

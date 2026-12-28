@@ -28,39 +28,34 @@ class SalesController
 
     public function index(Request $request): Response
     {
-        $search     = trim($_GET['search'] ?? '');
-        $status     = trim($_GET['status'] ?? 'all');
-        $payFilter  = trim($_GET['pay'] ?? 'all');
-        $dateFrom   = trim($_GET['date_from'] ?? '');
-        $dateTo     = trim($_GET['date_to'] ?? '');
-        $datePreset = trim($_GET['preset'] ?? '');
-        $page       = max(1, (int)($_GET['page'] ?? 1));
-        $perPage    = 10;
-
-        // Apply date preset shortcuts
-        if ($datePreset === 'today') {
-            $dateFrom = date('Y-m-d');
-            $dateTo   = date('Y-m-d');
+        $search  = trim($_GET['search'] ?? '');
+        $status  = trim($_GET['status'] ?? 'all');
+        $type    = trim($_GET['type'] ?? 'all');
+        $date    = trim($_GET['date'] ?? '');
+        if ($date === 'today') {
+            $date = date('Y-m-d');
         }
+        $page    = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 10;
 
         $pdo = \App\Support\Database::getInstance();
 
-        // ── Exclude delivery-linked rows (DR- prefix or delivery notes) ──────
         $query = "
-            SELECT s.*, u.full_name as cashier_name 
+            SELECT s.*, u.full_name as cashier_name,
+                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'utang') as has_utang,
+                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'tbt') as has_tbt
             FROM sales s 
             LEFT JOIN users u ON s.recorded_by = u.id 
             WHERE 1=1
-            AND s.transaction_no NOT LIKE 'DR-%'
-            AND (s.notes IS NULL OR (
-                s.notes NOT LIKE 'Delivery - %'
-                AND s.notes NOT LIKE 'Utang payment settled - %'
-            ))
+              AND s.transaction_no NOT LIKE 'DR-%'
+              AND (s.notes IS NULL OR (s.notes NOT LIKE 'Delivery - %' AND s.notes NOT LIKE 'Utang payment settled - DR-%'))
+              AND NOT EXISTS (SELECT 1 FROM customer_deliveries cd WHERE cd.receipt_no = s.transaction_no)
         ";
         $params = [];
 
         if ($search !== '') {
-            $query .= " AND (s.transaction_no LIKE ? OR s.customer_name LIKE ?)";
+            $query .= " AND (s.transaction_no LIKE ? OR s.customer_name LIKE ? OR s.cheque_number LIKE ?)";
+            $params[] = "%{$search}%";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
         }
@@ -70,35 +65,19 @@ class SalesController
             $params[] = $status;
         }
 
-        // ── Payment method / type filter ──────────────────────────────────────
-        if ($payFilter === 'cash') {
-            $query .= " AND s.payment_method = 'cash'
-                        AND NOT EXISTS (
-                            SELECT 1 FROM sale_items si
-                            WHERE si.sale_id = s.id AND si.remark IN ('utang','tbt')
-                        )";
-        } elseif ($payFilter === 'cheque') {
+        if ($type === 'cheque') {
             $query .= " AND s.payment_method = 'cheque'";
-        } elseif ($payFilter === 'utang') {
-            $query .= " AND EXISTS (
-                            SELECT 1 FROM sale_items si
-                            WHERE si.sale_id = s.id AND si.remark = 'utang'
-                        )";
-        } elseif ($payFilter === 'tbt') {
-            $query .= " AND EXISTS (
-                            SELECT 1 FROM sale_items si
-                            WHERE si.sale_id = s.id AND si.remark = 'tbt'
-                        )";
+        } elseif ($type === 'utang') {
+            $query .= " AND EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'utang')";
+        } elseif ($type === 'tbt') {
+            $query .= " AND EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'tbt')";
+        } elseif ($type === 'cash') {
+            $query .= " AND s.payment_method = 'cash' AND NOT EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark IN ('utang', 'tbt'))";
         }
 
-        // ── Date range filter ─────────────────────────────────────────────────
-        if ($dateFrom !== '') {
-            $query .= " AND DATE(s.sale_date) >= ?";
-            $params[] = $dateFrom;
-        }
-        if ($dateTo !== '') {
-            $query .= " AND DATE(s.sale_date) <= ?";
-            $params[] = $dateTo;
+        if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $query .= " AND DATE(COALESCE(s.sale_date, s.created_at)) = ?";
+            $params[] = $date;
         }
 
         $query .= " ORDER BY s.created_at DESC";
@@ -108,26 +87,59 @@ class SalesController
         $all = $stmt->fetchAll();
 
         $total = count($all);
+        $totalAmountSum = 0;
+        foreach ($all as $item) {
+            if ($item['status'] !== 'cancelled') {
+                $totalAmountSum += (float)$item['total_amount'];
+            }
+        }
+
         $pages = max(1, (int) ceil($total / $perPage));
         $page  = min($page, $pages);
         $sales = array_slice($all, ($page - 1) * $perPage, $perPage);
 
         return View::render('sales/index', [
-            'sales'      => $sales,
-            'search'     => $search,
-            'status'     => $status,
-            'payFilter'  => $payFilter,
-            'dateFrom'   => $dateFrom,
-            'dateTo'     => $dateTo,
-            'datePreset' => $datePreset,
-            'page'       => $page,
-            'pages'      => $pages,
-            'total'      => $total,
+            'sales'          => $sales,
+            'search'         => $search,
+            'status'         => $status,
+            'type'           => $type,
+            'date'           => $date,
+            'page'           => $page,
+            'pages'          => $pages,
+            'total'          => $total,
+            'totalAmountSum' => $totalAmountSum,
         ]);
     }
 
     public function create(Request $request): Response
     {
+        $debtorService = new \App\Services\DebtorService();
+        $tbtLedgerService = new \App\Services\TbtLedgerService();
+        $debtors = $debtorService->getAllForAutocomplete();
+
+        // Merge any TBT-only customers into POS autocomplete so TBT names never duplicate either
+        $seenNorm = [];
+        foreach ($debtors as $d) {
+            $seenNorm[\App\Services\DebtorService::normalizeName($d['name'])] = true;
+        }
+        foreach ($tbtLedgerService->listCustomers(['status' => 'all']) as $tc) {
+            $norm = \App\Services\TbtLedgerService::normalizeName($tc['name']);
+            if ($norm !== '' && $norm !== 'walk-in customer' && !isset($seenNorm[$norm])) {
+                $seenNorm[$norm] = true;
+                $debtors[] = [
+                    'id'      => (int) $tc['id'],
+                    'name'    => $tc['name'],
+                    'phone'   => $tc['phone'] ?? '',
+                    'balance' => 0.0,
+                ];
+            }
+        }
+
+        $prefillDebtorId = (int) $request->input('debtor_id', 0);
+        $prefillTbtCustId = (int) $request->input('tbt_customer_id', 0);
+        $prefillDebtor = $prefillDebtorId > 0 ? $debtorService->findById($prefillDebtorId) : null;
+        $prefillTbtCustomer = (!$prefillDebtor && $prefillTbtCustId > 0) ? $tbtLedgerService->findById($prefillTbtCustId) : null;
+
         // For POS, we need active variants with their current price and current stock
         $pdo = \App\Support\Database::getInstance();
         $variants = $pdo->query("
@@ -137,12 +149,18 @@ class SalesController
             WHERE v.status = 'active'
         ")->fetchAll();
 
-        return View::render('sales/create', ['variants' => $variants]);
+        return View::render('sales/create', [
+            'variants'      => $variants,
+            'debtors'       => $debtors,
+            'prefillDebtor' => $prefillDebtor ?: $prefillTbtCustomer,
+            'prefillMode'   => $prefillDebtor ? 'utang' : ($prefillTbtCustomer ? 'tbt' : null),
+        ]);
     }
 
     public function store(Request $request): Response
     {
         $customerName = $request->input('customer_name', 'Walk-in Customer');
+        $customerPhone = trim((string) $request->input('customer_phone', '')) ?: null;
         $amountTendered = (float)$request->input('amount_tendered', '0');
         $globalDiscount = (float)$request->input('discount', '0');
         $notes = $request->input('notes', '');
@@ -190,7 +208,8 @@ class SalesController
                 $saleDate,
                 $quantitiesTaken,
                 $chequeNumber,
-                $chequeDate
+                $chequeDate,
+                $customerPhone
             );
             
             if ($result['success']) {

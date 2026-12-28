@@ -7,6 +7,7 @@ use App\Support\Response;
 use App\Support\View;
 use App\Services\ReportService;
 use App\Services\DailyStockSummaryService;
+use App\Services\InventoryMonitorService;
 
 class ReportController
 {
@@ -216,6 +217,44 @@ class ReportController
         return View::render('reports/daily-stock-summary', [
             'date' => $date,
             'summary' => $summary
+        ]);
+    }
+
+    public function monitor(Request $request): Response
+    {
+        $monitorService = new InventoryMonitorService();
+        $period = $monitorService->parsePeriod($request);
+        $payload = $monitorService->getMonitorPayload($period['start_date'], $period['end_date']);
+        $dayDenom = $monitorService->getDenominationForDate($period['end_date']);
+
+        return View::render('inventory/monitor', [
+            'period'         => $period,
+            'rows'           => $payload['rows'],
+            'totals'         => $payload['totals'],
+            'notes'          => $payload['notes'],
+            'financial'      => $payload['financial'],
+            'denominations'  => $payload['denominations'],
+            'dailyCoins'     => $payload['daily_coins'],
+            'periodExpenses' => $payload['period_expenses'],
+            'activeVariants' => $payload['active_variants'],
+            'dayDenom'       => $dayDenom,
+            'context'        => 'reports',
+        ]);
+    }
+
+    public function printMonitor(Request $request): Response
+    {
+        $monitorService = new InventoryMonitorService();
+        $period = $monitorService->parsePeriod($request);
+        $payload = $monitorService->getMonitorPayload($period['start_date'], $period['end_date']);
+
+        return View::render('inventory/monitor_print', [
+            'period'        => $period,
+            'rows'          => $payload['rows'],
+            'totals'        => $payload['totals'],
+            'notes'         => $payload['notes'],
+            'financial'     => $payload['financial'],
+            'denominations' => $payload['denominations'],
         ]);
     }
 
