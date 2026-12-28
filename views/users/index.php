@@ -173,6 +173,39 @@ ob_start();
 </div>
 
 <!-- Reset Password Modal -->
+<div id="resetPasswordModal" class="hidden relative z-50">
+    <div class="fixed inset-0 bg-gray-900 bg-opacity-75 transition-opacity" onclick="closeResetPasswordModal()"></div>
+    <div class="fixed inset-0 z-10 overflow-y-auto pointer-events-none">
+        <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+            <div class="pointer-events-auto relative transform overflow-hidden rounded-lg bg-surface text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg">
+                <form id="resetPasswordForm" action="" method="POST">
+                    <?= \App\Middleware\CsrfMiddleware::csrfField() ?>
+                    <div class="bg-surface px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
+                        <div class="sm:flex sm:items-start">
+                            <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 sm:mx-0 sm:h-10 sm:w-10">
+                                <i data-lucide="key" class="h-6 w-6 text-blue-600"></i>
+                            </div>
+                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
+                                <h3 class="text-lg font-semibold leading-6 text-text-primary">Reset Password</h3>
+                                <p class="mt-1 text-sm text-text-muted">Set a new password for <span id="reset_username_display" class="font-semibold text-text-primary"></span>.</p>
+                                <div class="mt-4">
+                                    <label for="new_password" class="block text-sm font-medium text-text-primary">New Password <span class="text-error">*</span></label>
+                                    <input type="password" name="new_password" id="new_password" required minlength="6" autocomplete="new-password" class="mt-1 block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-sm">
+                                    <p class="mt-1 text-xs text-text-muted">Minimum of 6 characters.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6">
+                        <button type="submit" class="inline-flex w-full justify-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 sm:ml-3 sm:w-auto">Reset Password</button>
+                        <button type="button" onclick="closeResetPasswordModal()" class="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:mt-0 sm:w-auto">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Edit User Modal -->
 <div id="editUserModal" class="hidden relative z-50">
     <div class="fixed inset-0 bg-gray-900 bg-opacity-75 transition-opacity"></div>
