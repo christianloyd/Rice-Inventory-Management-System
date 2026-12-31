@@ -13,7 +13,7 @@ $dateTo = $dateTo ?? '';
         <h1 class="text-2xl font-bold tracking-tight text-text-primary">Stock Returns</h1>
         <p class="text-sm text-text-muted mt-1">Audit and record supplier returns for excess, damaged, or rejected sacks (Stock OUT).</p>
     </div>
-    <div class="mt-4 sm:mt-0 flex gap-3 sm:flex-none">
+    <div class="mt-4 sm:mt-0 flex flex-wrap gap-3">
         <a href="<?= url('/stock-ins') ?>" class="inline-flex items-center justify-center rounded-md border border-border bg-white px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
             <i data-lucide="package-plus" class="-ml-1 mr-2 h-4 w-4 text-text-muted"></i>
             Stock-In Shipments
@@ -135,76 +135,66 @@ $dateTo = $dateTo ?? '';
                 <table class="min-w-full divide-y divide-border">
                     <thead class="bg-background">
                         <tr>
-                            <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-text-primary sm:pl-6">Return No</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Date</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Origin Shipment</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Supplier</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Rice Variant</th>
-                            <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-text-primary">Sacks Returned</th>
-                            <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-text-primary">Return Value</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Reason</th>
-                            <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6 text-right text-sm font-semibold text-text-primary">
-                                Actions
+                            <th scope="col" class="py-3.5 pl-4 pr-2 text-left text-sm font-semibold text-text-primary sm:pl-6 sm:pr-3">Return No</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary xl:table-cell">Date</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary xl:table-cell">Supplier</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary lg:table-cell">Rice Variant</th>
+                            <th scope="col" class="px-2 py-3.5 text-right text-sm font-semibold text-text-primary sm:px-3">Sacks Returned</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-right text-sm font-semibold text-text-primary lg:table-cell">Return Value</th>
+                            <th scope="col" class="py-3.5 pl-2 pr-4 text-right text-sm font-semibold text-text-primary sm:pl-3 sm:pr-6">
+                                <span class="sr-only sm:not-sr-only">Actions</span>
                             </th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border bg-surface">
                         <?php foreach($returns as $r): 
                             $lineValue = (float)$r['quantity'] * (float)($r['cost_per_unit'] ?? 0);
+                            $returnDate = date('M j, Y', strtotime($r['return_date'] ?? $r['created_at']));
+                            // RET-20261013-0001 becomes RET-...-0001
+                            $shortNo = preg_replace('/^([^-]+)-.+-([^-]+)$/', '$1-...-$2', $r['return_no']);
                         ?>
+                            <!-- On narrow screens the hidden columns move under a neighbouring cell -->
                             <tr>
-                                <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-semibold text-error sm:pl-6">
-                                    <a href="<?= url('/stock-returns/' . $r['id']) ?>" class="hover:underline">
-                                        <?= e($r['return_no']) ?>
+                                <td class="py-4 pl-4 pr-2 text-sm font-semibold text-error sm:pl-6 sm:pr-3">
+                                    <a href="<?= url('/stock-returns/' . $r['id']) ?>" data-full-no="<?= e($r['return_no']) ?>" aria-label="<?= e($r['return_no']) ?>" class="whitespace-nowrap rounded hover:underline focus:outline-none focus:ring-2 focus:ring-primary">
+                                        <?= e($shortNo) ?>
                                     </a>
+                                    <div class="mt-1 text-sm font-medium text-text-primary lg:hidden">
+                                        <?= e($r['variant_name']) ?>
+                                        <?php if(!empty($r['variant_unit'])): ?>
+                                            <span class="whitespace-nowrap text-xs text-text-muted font-normal">(<?= e($r['variant_unit']) ?>)</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="mt-0.5 text-xs font-normal text-text-muted lg:hidden"><?= e($r['supplier_name']) ?></div>
+                                    <div class="mt-0.5 whitespace-nowrap text-xs font-normal text-text-muted xl:hidden"><?= $returnDate ?></div>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-muted">
-                                    <?= date('M j, Y', strtotime($r['return_date'] ?? $r['created_at'])) ?>
+                                <td class="hidden whitespace-nowrap px-3 py-4 text-sm text-text-muted xl:table-cell">
+                                    <?= $returnDate ?>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-primary">
-                                    <a href="<?= url('/stock-ins/' . $r['stock_in_id']) ?>" class="font-medium text-primary hover:underline">
-                                        STI-<?= str_pad($r['stock_in_id'], 5, '0', STR_PAD_LEFT) ?>
-                                    </a>
-                                    <?php if(!empty($r['stock_in_reference'])): ?>
-                                        <div class="text-xs text-text-muted">Ref: <?= e($r['stock_in_reference']) ?></div>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-primary">
+                                <td class="hidden px-3 py-4 text-sm text-text-primary xl:table-cell">
                                     <?= e($r['supplier_name']) ?>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-text-primary">
+                                <td class="hidden px-3 py-4 text-sm font-medium text-text-primary lg:table-cell">
                                     <?= e($r['variant_name']) ?>
                                     <?php if(!empty($r['variant_unit'])): ?>
-                                        <span class="text-xs text-text-muted font-normal">(<?= e($r['variant_unit']) ?>)</span>
+                                        <span class="whitespace-nowrap text-xs text-text-muted font-normal">(<?= e($r['variant_unit']) ?>)</span>
                                     <?php endif; ?>
+                                    <div class="mt-0.5 text-xs font-normal text-text-muted xl:hidden"><?= e($r['supplier_name']) ?></div>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-right font-bold text-error">
+                                <td class="whitespace-nowrap px-2 py-4 text-sm text-right font-bold text-error sm:px-3">
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
                                         -<?= number_format($r['quantity']) ?> sacks
                                     </span>
+                                    <div class="mt-1 text-xs font-medium text-text-primary lg:hidden">₱<?= number_format($lineValue, 2) ?></div>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-right font-medium text-text-primary">
+                                <td class="hidden whitespace-nowrap px-3 py-4 text-sm text-right font-medium text-text-primary lg:table-cell">
                                     ₱<?= number_format($lineValue, 2) ?>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-primary">
-                                    <div class="max-w-xs truncate" title="<?= e($r['reason']) ?>">
-                                        <?= e($r['reason']) ?>
-                                    </div>
-                                    <?php if(!empty($r['notes'])): ?>
-                                        <div class="text-xs text-text-muted truncate max-w-xs" title="<?= e($r['notes']) ?>">
-                                            <?= e($r['notes']) ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                                    <div class="flex items-center justify-end gap-2">
-                                        <a href="<?= url('/stock-returns/' . $r['id']) ?>" class="text-primary hover:text-primary-hover inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded bg-primary/10">
-                                            <i data-lucide="eye" class="h-3.5 w-3.5"></i> Details
-                                        </a>
-                                        <a href="<?= url('/stock-returns/' . $r['id'] . '/print') ?>" target="_blank" class="text-text-muted hover:text-text-primary inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded border border-border">
-                                            <i data-lucide="printer" class="h-3.5 w-3.5"></i> Print
-                                        </a>
-                                    </div>
+                                <td class="whitespace-nowrap py-4 pl-2 pr-4 text-right text-sm font-medium sm:pl-3 sm:pr-6">
+                                    <button type="button" data-return-id="<?= (int) $r['id'] ?>" aria-haspopup="dialog" aria-label="Details for <?= e($r['return_no']) ?>" class="inline-flex items-center gap-1 rounded bg-primary/10 p-2.5 text-xs font-semibold text-primary hover:text-primary-hover focus:outline-none focus:ring-2 focus:ring-primary sm:px-2 sm:py-1">
+                                        <i data-lucide="eye" class="h-4 w-4 sm:h-3.5 sm:w-3.5"></i>
+                                        <span class="hidden sm:inline">Details</span>
+                                    </button>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -215,6 +205,8 @@ $dateTo = $dateTo ?? '';
         </div>
     </div>
 </div>
+
+<?php if (!empty($returns)) { require __DIR__ . '/details-panel.php'; } ?>
 
 <?php 
 $content = ob_get_clean();
