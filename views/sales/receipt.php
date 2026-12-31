@@ -5,7 +5,7 @@ $printStyles = <<<CSS
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
         font-family: 'Courier New', Courier, monospace;
-        font-size: 11.5pt;
+        font-size: 9.5pt;
         background: #f5f5f5;
         color: #111;
         padding: 20px;
@@ -15,6 +15,7 @@ $printStyles = <<<CSS
     .toolbar {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 12px;
         margin-bottom: 20px;
         padding: 10px 16px;
@@ -28,81 +29,87 @@ $printStyles = <<<CSS
     .toolbar-title { font-size: 0.95rem; font-weight: 600; flex: 1; }
     .btn-print {
         display: inline-flex; align-items: center; gap: 6px;
-        padding: 8px 18px; background: #0ea5e9; color: #fff;
-        border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600;
+        padding: 8px 18px; background: transparent; color: #cbd5e1;
+        border: 1px solid #475569; border-radius: 6px; font-size: 0.9rem; font-weight: 600;
         cursor: pointer; transition: background 0.15s;
     }
-    .btn-print:hover { background: #0284c7; }
+    .btn-print:hover { color: #fff; border-color: #94a3b8; }
+    .btn-print:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    /* The copy to print next */
+    .btn-print.is-next { background: #0ea5e9; border-color: #0ea5e9; color: #fff; }
+    .btn-print.is-next:hover { background: #0284c7; }
 
-    /* ── Page ── */
-    .page { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
-
-    /* ── Single copy block ── */
+    /* ── Sheet: 105mm of content, the same on screen and on paper ── */
     .receipt-copy {
+        box-sizing: content-box;
+        width: 105mm; margin: 0 auto;
         background: #fff; border: 1px solid #ccc;
-        padding: 22px 26px 18px;
-        page-break-inside: avoid; break-inside: avoid;
-        position: relative;
+        padding: 8mm;
     }
 
-    /* Copy badge */
+    /* Copy badge, on its own line so it never covers the business name */
+    .copy-row { text-align: right; margin-bottom: 6px; }
     .copy-label {
-        position: absolute; top: 10px; right: 14px;
-        font-size: 7.5pt; font-weight: 700;
+        display: inline-block;
+        font-size: 8pt; font-weight: 700;
         letter-spacing: 0.06em; text-transform: uppercase;
-        color: #555; border: 1px solid #aaa; padding: 2px 7px; border-radius: 3px;
+        color: #333; border: 1px solid #777; padding: 2px 7px; border-radius: 3px;
     }
-
-    /* ── Cut-here divider ── */
-    .cut-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: #888; font-size: 8.5pt; user-select: none; }
-    .cut-rule { flex: 1; border-top: 2px dashed #aaa; }
-    .cut-text  { white-space: nowrap; font-style: italic; }
 
     /* ── Header ── */
     .biz-name { font-size: 14pt; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
-    .biz-addr { font-size: 8.5pt; text-align: center; color: #444; margin-bottom: 12px; }
+    .biz-addr { font-size: 9pt; text-align: center; color: #333; }
 
     /* ── Title row ── */
-    .title-row { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 3px; margin-bottom: 10px; }
+    .title-row { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 3px; margin: 12px 0 10px; }
     .sheet-title { font-size: 12pt; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; letter-spacing: 0.05em; }
     .date-field { font-size: 9.5pt; }
 
     /* ── Field rows ── */
     .field-row { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
-    .field-label { font-size: 9.5pt; font-weight: 700; white-space: nowrap; min-width: 70px; }
+    .field-label { font-size: 9.5pt; font-weight: 700; white-space: nowrap; min-width: 62px; }
     .field-value { flex: 1; border-bottom: 1px solid #555; font-size: 9.5pt; padding-bottom: 1px; min-height: 16px; }
 
     /* ── Items table ── */
-    .items-table { width: 100%; border-collapse: collapse; margin: 10px 0 8px; font-size: 9.5pt; }
-    .items-table thead th { text-align: left; font-weight: 700; border-bottom: 1px solid #555; padding: 2px 4px; }
-    .items-table thead th:last-child,
-    .items-table thead th:nth-child(3) { text-align: right; }
-    .items-table tbody td { padding: 2px 4px; vertical-align: top; }
-    .items-table tbody td:first-child { color: #555; }
-    .items-table tbody td:last-child  { text-align: right; font-weight: 600; }
-    .items-table tbody td:nth-child(3) { text-align: right; }
+    .items-table { width: 100%; border-collapse: collapse; margin: 10px 0 8px; font-size: 9.5pt; line-height: 1.25; }
+    .items-table th, .items-table td { padding: 2px 0 2px 8px; vertical-align: top; text-align: right; white-space: nowrap; }
+    .items-table thead th { font-weight: 700; border-bottom: 1px solid #555; }
+    .items-table th:first-child, .items-table td:first-child { padding-left: 0; text-align: left; color: #555; }
+    /* The description takes the leftover width and wraps, so the numbers are never cut */
+    .items-table th:nth-child(2), .items-table td:nth-child(2) { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    .items-table th:nth-child(2) { overflow-wrap: normal; }
+    .items-table tbody td:last-child { font-weight: 600; }
+    .items-table tbody tr { break-inside: avoid; }
+    .items-table .blank-row td { border-top: 1px solid #ccc; padding-top: 5px; }
     .items-table tbody tr:last-child td { border-bottom: 1px solid #333; }
 
     /* ── Total ── */
-    .total-row { display: flex; justify-content: flex-end; gap: 24px; font-size: 9.5pt; font-weight: 700; margin-bottom: 14px; }
+    .total-row { display: flex; justify-content: flex-end; gap: 24px; font-size: 10pt; font-weight: 700; margin-bottom: 14px; }
 
     /* ── Bottom row ── */
-    .bottom-row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 8px; }
+    .bottom-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 24px; break-inside: avoid; }
     .ctrl-no-label { font-size: 7.5pt; text-transform: uppercase; color: #888; letter-spacing: 0.06em; margin-bottom: 2px; }
     .ctrl-no { font-size: 14pt; font-weight: 900; color: #b91c1c; letter-spacing: 0.08em; font-family: 'Courier New', Courier, monospace; }
-    .sig-block { text-align: center; min-width: 160px; }
-    .sig-line { border-top: 1.5px solid #333; width: 160px; margin: 0 auto 3px; }
+    .sig-block { text-align: center; width: 42mm; }
+    .sig-line { border-top: 1.5px solid #333; margin-bottom: 3px; }
     .sig-label { font-size: 7.5pt; color: #555; text-transform: uppercase; letter-spacing: 0.05em; }
     .sig-name  { font-size: 9pt; font-weight: 700; color: #111; margin-top: 1px; }
 
-    /* ── Print ── */
+    @media screen and (max-width: 520px) {
+        body { padding: 12px; }
+        .receipt-copy { box-sizing: border-box; width: 100%; padding: 16px; }
+    }
+
+    /* ── Print: one A4 portrait sheet per copy ── */
     @media print {
-        @page { margin: 8mm 10mm; size: portrait; }
+        /* No page margin leaves the browser no room for its own header, footer or URL */
+        @page { size: A4 portrait; margin: 0; }
         body { background: white !important; padding: 0; }
         .toolbar { display: none !important; }
-        .page { max-width: 100%; }
-        .receipt-copy { border: none; padding: 14px 18px 12px; }
-        .cut-line { color: #999; }
+        .receipt-copy {
+            border: none; padding: 12mm 0;
+            -webkit-box-decoration-break: clone; box-decoration-break: clone;
+        }
     }
 CSS;
 
@@ -114,20 +121,13 @@ ob_start();
     <a href="<?= url('/sales/' . $sale['id']) ?>">← Back to Invoice</a>
     <span class="sep">|</span>
     <span class="toolbar-title">Control Sheet — No. <?= e($controlNumber) ?> | Txn: <?= e($sale['transaction_no']) ?></span>
-    <button class="btn-print" onclick="window.print()">🖨 Print (2 Copies)</button>
+    <button type="button" class="btn-print is-next" data-copy="CASHIER COPY">🖨 1. Print Cashier Copy</button>
+    <button type="button" class="btn-print" data-copy="CUSTOMER COPY">🖨 2. Print Customer Copy</button>
 </div>
 
-<div class="page">
-
-<?php
-$copies = ['CASHIER COPY', 'CUSTOMER COPY'];
-foreach ($copies as $copyIdx => $copyLabel):
-    $isLast = ($copyIdx === count($copies) - 1);
-?>
-
-    <!-- ══ <?= $copyLabel ?> ══ -->
+    <!-- One sheet per print. The script below sets which copy it is. -->
     <div class="receipt-copy">
-        <div class="copy-label"><?= $copyLabel ?></div>
+        <div class="copy-row"><span class="copy-label" id="copyLabel">CASHIER COPY</span></div>
 
         <!-- Business Header -->
         <div class="biz-name">MAE CONSUMER GOODS TRADING</div>
@@ -142,7 +142,7 @@ foreach ($copies as $copyIdx => $copyLabel):
             <div style="text-align:right;">
                 <span class="date-field">Date:&nbsp;<strong><?= date('m/d/Y', strtotime($sale['sale_date'] ?? $sale['created_at'])) ?></strong></span>
                 <?php if (!empty($sale['sale_date']) && date('Y-m-d', strtotime($sale['sale_date'])) !== date('Y-m-d', strtotime($sale['created_at']))): ?>
-                    <br><span class="date-field" style="font-size:7.5pt; color:#666;">(Recorded on <?= date('m/d/Y h:i A', strtotime($sale['created_at'])) ?>)</span>
+                    <br><span class="date-field" style="font-size:8pt; color:#555;">(Recorded on <?= date('m/d/Y h:i A', strtotime($sale['created_at'])) ?>)</span>
                 <?php endif; ?>
             </div>
         </div>
@@ -167,11 +167,11 @@ foreach ($copies as $copyIdx => $copyLabel):
         <table class="items-table">
             <thead>
                 <tr>
-                    <th style="width:22px">#</th>
+                    <th>#</th>
                     <th>Item / Description</th>
-                    <th style="width:70px">Price</th>
-                    <th style="width:50px">Qty</th>
-                    <th style="width:82px">Amount</th>
+                    <th>Price</th>
+                    <th>Qty</th>
+                    <th>Amount</th>
                 </tr>
             </thead>
             <tbody>
@@ -181,7 +181,7 @@ foreach ($copies as $copyIdx => $copyLabel):
                     <td>
                         <?= e($item['variant_name']) ?><?= !empty($item['variant_unit']) ? ' (' . e($item['variant_unit']) . ')' : '' ?>
                         <?php if (in_array($item['remark'], ['tbt', 'utang']) && (float)$item['quantity_taken'] < (float)$item['quantity']): ?>
-                            <br><span style="font-size: 7.5pt; color: #555;">[Released: <?= number_format($item['quantity_taken']) ?> | TBT: <?= number_format($item['quantity'] - $item['quantity_taken']) ?>]</span>
+                            <br><span style="font-size: 8pt; color: #555;">[Released: <?= number_format($item['quantity_taken']) ?> | TBT: <?= number_format($item['quantity'] - $item['quantity_taken']) ?>]</span>
                         <?php endif; ?>
                     </td>
                     <td>&#8369;<?= number_format($item['unit_price'], 2) ?></td>
@@ -190,11 +190,12 @@ foreach ($copies as $copyIdx => $copyLabel):
                 </tr>
                 <?php endforeach; ?>
                 <?php
-                // Pad to at least 5 rows so the form doesn't look empty on sparse orders
-                for ($p = count($items); $p < 5; $p++): ?>
-                <tr>
+                // Room for extra items: at least 2 blank rows, and never fewer than 5 rows in all
+                $blankRows = max(2, 5 - count($items));
+                for ($p = 0; $p < $blankRows; $p++): ?>
+                <tr class="blank-row">
                     <td>&nbsp;</td>
-                    <td style="border-bottom:1px solid #e5e5e5">&nbsp;</td>
+                    <td>&nbsp;</td>
                     <td>&nbsp;</td>
                     <td>&nbsp;</td>
                     <td>&nbsp;</td>
@@ -312,28 +313,38 @@ foreach ($copies as $copyIdx => $copyLabel):
         </div>
     </div><!-- /.receipt-copy -->
 
-    <?php if (!$isLast): ?>
-    <div class="cut-line">
-        <div class="cut-rule"></div>
-        <span class="cut-text">&#9986;&nbsp; cut here</span>
-        <div class="cut-rule"></div>
-    </div>
-    <?php endif; ?>
-
-<?php endforeach; ?>
-
-</div><!-- /.page -->
-
-<?php if (isset($_GET['autoprint'])): ?>
 <script>
-window.onload = function() {
-    // Delay slightly to ensure fonts/styles are fully rendered
-    setTimeout(function() {
+(function () {
+    const label = document.getElementById('copyLabel');
+    const buttons = [...document.querySelectorAll('[data-copy]')];
+    const [cashier, customer] = buttons;
+
+    function markNext(button) {
+        buttons.forEach((other) => other.classList.toggle('is-next', other === button));
+    }
+
+    function printCopy(button) {
+        label.textContent = button.dataset.copy;
         window.print();
-    }, 300);
-};
+    }
+
+    buttons.forEach((button) => button.addEventListener('click', () => printCopy(button)));
+
+    // After the cashier copy, the next print is the customer copy, including with Ctrl+P.
+    window.addEventListener('afterprint', () => {
+        const next = label.textContent === cashier.dataset.copy ? customer : cashier;
+        markNext(next);
+        next.focus();
+        // Phones can report "done" before they draw the page, so there only the buttons change the label.
+        if (window.matchMedia('(hover: hover)').matches) label.textContent = next.dataset.copy;
+    });
+
+    <?php if (isset($_GET['autoprint'])): ?>
+    // Delay slightly to ensure fonts/styles are fully rendered
+    window.addEventListener('load', () => setTimeout(() => printCopy(cashier), 300));
+    <?php endif; ?>
+})();
 </script>
-<?php endif; ?>
 
 <?php
 $content = ob_get_clean();
