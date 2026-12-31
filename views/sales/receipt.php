@@ -256,6 +256,23 @@ ob_start();
         $isFullyPaid = ($sale['payment_status'] ?? '') === 'paid';
         ?>
 
+        <?php
+        // Cheque and unpaid utang amounts have their own box below
+        $change = round((float)$sale['amount_tendered'] - (float)$sale['total_amount'], 2);
+        $isExchangeSale = str_starts_with($sale['transaction_no'], 'EXC-');
+        ?>
+        <?php if (!$isCheque && (!$hasUtang || $change > 0)): ?>
+        <div class="total-row" style="margin:-10px 0 2px; font-weight: normal;">
+            <!-- An exchange also counts the old receipt's value as paid -->
+            <span><?= $isExchangeSale ? 'OLD RECEIPT + CASH:' : 'CASH TENDERED:' ?></span>
+            <span>&#8369;<?= number_format($sale['amount_tendered'], 2) ?></span>
+        </div>
+        <div class="total-row">
+            <span>CHANGE:</span>
+            <span>&#8369;<?= number_format(max(0, $change), 2) ?></span>
+        </div>
+        <?php endif; ?>
+
         <?php if ($isCheque): ?>
         <div style="border:2px dashed #0284c7;padding:8px 10px;margin:8px 0;font-size:9pt;background-color:#f0f9ff;">
             <div style="font-weight:900;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;color:#0369a1;text-align:center;">
