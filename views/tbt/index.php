@@ -382,7 +382,7 @@ ob_start();
     </div>
 
     <script>const AppUrl = "<?= rtrim(url(''), '/') ?>";</script>
-    <script src="<?= url('/assets/js/tbt-monitor.js') ?>?v=<?= time() ?>"></script>
+    <script src="<?= url('/assets/js/tbt-monitor.js') ?>?v=<?= filemtime(base_path('public/assets/js/tbt-monitor.js')) ?>"></script>
 <?php endif; ?>
 
 <?php if ($canWrite): ?>

@@ -285,7 +285,8 @@ class ExchangeService
         $params = ["%{$query}%", "%{$query}%", "%{$query}%"];
 
         if ($date) {
-            $sql .= " AND DATE(s.sale_date) = ?";
+            $sql .= " AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY";
+            $params[] = $date;
             $params[] = $date;
         }
 

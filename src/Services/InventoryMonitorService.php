@@ -30,6 +30,17 @@ class InventoryMonitorService
             return;
         }
 
+        // Skip the CREATE statements (slow, and they commit transactions) once set up.
+        $existing = (int) $this->pdo->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME IN ('inventory_monitor_notes', 'cash_denominations')
+        ")->fetchColumn();
+        if ($existing === 2) {
+            self::$tablesEnsured = true;
+            return;
+        }
+
         $this->pdo->exec("
             CREATE TABLE IF NOT EXISTS inventory_monitor_notes (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -215,8 +226,8 @@ class InventoryMonitorService
                 ON m.reference_type = 'SALE' AND s.id = m.reference_id
             LEFT JOIN stock_in_returns sir
                 ON m.reference_type = 'STOCK_IN_RETURN' AND sir.id = m.reference_id
-            WHERE COALESCE(
-                m.reference_date,
+            WHERE m.reference_date >= ?
+               OR (m.reference_date IS NULL AND COALESCE(
                 CASE
                     WHEN m.reference_type = 'STOCK_IN' THEN DATE(si.stock_in_date)
                     WHEN m.reference_type = 'DELIVERY' THEN DATE(cd.delivery_date)
@@ -225,10 +236,10 @@ class InventoryMonitorService
                     ELSE NULL
                 END,
                 DATE(m.created_at)
-            ) >= ?
+            ) >= ?)
         ";
         $mvStmt = $this->pdo->prepare($mvSql);
-        $mvStmt->execute([$startDate]);
+        $mvStmt->execute([$startDate, $startDate]);
         $movements = $mvStmt->fetchAll(PDO::FETCH_ASSOC);
 
         // 3. Fetch Konsumo rice deductions from expenses (ExpenseService updates current_stock_cache directly)

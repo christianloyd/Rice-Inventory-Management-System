@@ -49,10 +49,19 @@ class UtangController
                 $debtorStatus = 'with_balance';
             }
 
-            $filteredDebtors = $this->debtorService->listDebtors([
-                'status' => $debtorStatus,
-                'search' => $search,
-            ]);
+            if ($search !== '') {
+                $filteredDebtors = $this->debtorService->listDebtors([
+                    'status' => $debtorStatus,
+                    'search' => $search,
+                ]);
+            } else {
+                // Same rows as the totals above, so no second query is needed.
+                $filteredDebtors = array_values(array_filter($allDebtorsGlobal, static fn(array $d): bool => match ($debtorStatus) {
+                    'with_balance' => $d['balance'] > 0,
+                    'settled'      => $d['balance'] <= 0,
+                    default        => true,
+                }));
+            }
 
             $total = count($filteredDebtors);
             $pages = max(1, (int) ceil($total / $perPage));
@@ -82,11 +91,10 @@ class UtangController
             'search' => $search !== '' ? $search : null,
         ];
 
-        $allRecords = $this->utangService->listRecords($filters);
-        $total = count($allRecords);
+        $total = $this->utangService->countRecords($filters);
         $pages = max(1, (int) ceil($total / $perPage));
         $page = min($page, $pages);
-        $records = array_slice($allRecords, ($page - 1) * $perPage, $perPage);
+        $records = $this->utangService->listRecords($filters, $perPage, ($page - 1) * $perPage);
 
         return View::render('utang/index', [
             'viewMode'           => 'history',

@@ -28,29 +28,13 @@ class CustomerDeliveryController
             $filters['payment_type'] = $filter;
         }
 
-        $deliveries = $this->service->list($filters);
-
-        // Attach items summary per delivery
-        $pdo = Database::getInstance();
-        foreach ($deliveries as &$d) {
-            $stmt = $pdo->prepare("
-                SELECT GROUP_CONCAT(rv.name ORDER BY rv.name SEPARATOR ', ') as items_summary
-                FROM customer_delivery_items cdi
-                JOIN rice_variants rv ON cdi.rice_variant_id = rv.id
-                WHERE cdi.delivery_id = ?
-            ");
-            $stmt->execute([$d['id']]);
-            $d['items_summary'] = $stmt->fetchColumn() ?? '–';
-        }
-        unset($d);
-
         $page = max(1, (int)($_GET['page'] ?? 1));
         $perPage = 10;
-        $total = count($deliveries);
+        $total = $this->service->count($filters);
         $pages = max(1, (int)ceil($total / $perPage));
         $page = min($page, $pages);
-        
-        $pagedDeliveries = array_slice($deliveries, ($page - 1) * $perPage, $perPage);
+
+        $pagedDeliveries = $this->service->list($filters, $perPage, ($page - 1) * $perPage);
 
         return View::render('customer-deliveries/index', [
             'deliveries' => $pagedDeliveries,

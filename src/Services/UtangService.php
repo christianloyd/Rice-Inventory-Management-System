@@ -16,10 +16,13 @@ class UtangService
         $this->debtorService = new DebtorService();
     }
 
-    public function listRecords(array $filters): array
+    /** Pass a limit to load a single page; without one, every match is returned. */
+    public function listRecords(array $filters, ?int $limit = null, int $offset = 0): array
     {
-        $pdo = Database::getInstance();
-        $params = [];
+        [$where, $params] = $this->buildRecordFilters($filters);
+
+        // Pick the ids first so the per-invoice sums run only for the rows shown.
+        $limitSql = $limit !== null ? "LIMIT {$limit} OFFSET {$offset}" : '';
 
         $sql = "SELECT s.*,
                        d.name AS debtor_name,
@@ -30,10 +33,35 @@ class UtangService
                        (SELECT GROUP_CONCAT(CONCAT(rv.name, ' (', CAST(v.quantity AS UNSIGNED), ')') SEPARATOR ', ')
                         FROM sale_items v JOIN rice_variants rv ON v.rice_variant_id = rv.id
                         WHERE v.sale_id = s.id) as variants_summary
-                FROM sales s
+                FROM (
+                    SELECT s.id FROM sales s
+                    {$where}
+                    ORDER BY s.created_at DESC, s.id DESC
+                    {$limitSql}
+                ) picked
+                JOIN sales s ON s.id = picked.id
                 LEFT JOIN debtors d ON s.debtor_id = d.id
                 LEFT JOIN users u ON s.recorded_by = u.id
-                WHERE s.status != 'cancelled'
+                ORDER BY s.created_at DESC, s.id DESC";
+
+        $stmt = Database::getInstance()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function countRecords(array $filters): int
+    {
+        [$where, $params] = $this->buildRecordFilters($filters);
+
+        $stmt = Database::getInstance()->prepare("SELECT COUNT(*) FROM sales s {$where}");
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function buildRecordFilters(array $filters): array
+    {
+        $params = [];
+        $sql = "WHERE s.status != 'cancelled'
                   AND EXISTS (SELECT 1 FROM sale_items i WHERE i.sale_id = s.id AND i.remark = 'utang')";
 
         if (!empty($filters['status']) && in_array($filters['status'], ['outstanding', 'paid'], true)) {
@@ -48,11 +76,7 @@ class UtangService
             $params[] = "%{$filters['search']}%";
         }
 
-        $sql .= " ORDER BY s.created_at DESC";
-
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+        return [$sql, $params];
     }
 
     public function addPayment(int $saleId, float $amount, int $userId, string $paymentMethod = 'Cash', string $referenceNote = ''): array

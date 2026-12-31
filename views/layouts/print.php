@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($title ?? 'Print') ?></title>
     <link href="<?= url('/assets/css/app.css') ?>" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="<?= url('/assets/js/lucide.min.js') ?>"></script>
     <?php if (!empty($printStyles)): ?>
     <style><?= $printStyles ?></style>
     <?php endif; ?>

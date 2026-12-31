@@ -24,15 +24,18 @@ class ReportService
             FROM sales s
             JOIN sale_items si ON s.id = si.sale_id
             JOIN (
-                SELECT sale_id, SUM(subtotal) as gross_subtotal 
-                FROM sale_items 
-                GROUP BY sale_id
+                -- Only total the sales in range, not the whole sale_items table
+                SELECT i.sale_id, SUM(i.subtotal) as gross_subtotal
+                FROM sale_items i
+                JOIN sales sr ON sr.id = i.sale_id
+                WHERE sr.sale_date >= ? AND sr.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
+                GROUP BY i.sale_id
             ) tot ON tot.sale_id = s.id
-            WHERE s.status = 'completed' AND DATE(s.sale_date) BETWEEN ? AND ?
+            WHERE s.status = 'completed' AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
             GROUP BY DATE(s.sale_date)
             ORDER BY sale_date DESC
         ");
-        $stmt->execute([$startDate, $endDate]);
+        $stmt->execute([$startDate, $endDate, $startDate, $endDate]);
         return $stmt->fetchAll();
     }
 
@@ -48,7 +51,7 @@ class ReportService
             FROM sale_items si
             JOIN sales s ON si.sale_id = s.id
             JOIN rice_variants v ON si.rice_variant_id = v.id
-            WHERE s.status = 'completed' AND s.payment_method = ? AND si.remark IN ('out', 'tbt') AND DATE(s.sale_date) BETWEEN ? AND ?
+            WHERE s.status = 'completed' AND s.payment_method = ? AND si.remark IN ('out', 'tbt') AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
             GROUP BY v.id
             ORDER BY total_revenue DESC
         ");
@@ -67,13 +70,16 @@ class ReportService
             FROM sales s
             JOIN sale_items si ON s.id = si.sale_id
             JOIN (
-                SELECT sale_id, SUM(subtotal) as gross_subtotal
-                FROM sale_items
-                GROUP BY sale_id
+                -- Only total the sales in range, not the whole sale_items table
+                SELECT i.sale_id, SUM(i.subtotal) as gross_subtotal
+                FROM sale_items i
+                JOIN sales sr ON sr.id = i.sale_id
+                WHERE sr.sale_date >= ? AND sr.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
+                GROUP BY i.sale_id
             ) tot ON tot.sale_id = s.id
-            WHERE s.status = 'completed' AND si.remark IN ('out', 'tbt') AND DATE(s.sale_date) BETWEEN ? AND ?
+            WHERE s.status = 'completed' AND si.remark IN ('out', 'tbt') AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
         ";
-        $params = [$startDate, $endDate];
+        $params = [$startDate, $endDate, $startDate, $endDate];
         
         if ($paymentMethod !== 'all') {
             $sql .= " AND s.payment_method = ?";
@@ -98,7 +104,7 @@ class ReportService
             JOIN customer_deliveries cd ON cdi.delivery_id = cd.id
             JOIN rice_variants v ON cdi.rice_variant_id = v.id
             JOIN sales s ON s.transaction_no = cd.receipt_no
-            WHERE s.status = 'completed' AND cd.payment_type != 'owner' AND DATE(cd.delivery_date) BETWEEN ? AND ?
+            WHERE s.status = 'completed' AND cd.payment_type != 'owner' AND cd.delivery_date BETWEEN ? AND ?
             GROUP BY v.id
             ORDER BY total_revenue DESC
         ");
@@ -127,7 +133,7 @@ class ReportService
                 SELECT sii.rice_variant_id, SUM(sii.quantity) AS total_in
                 FROM stock_in_items sii
                 JOIN stock_ins si ON sii.stock_in_id = si.id
-                WHERE DATE(COALESCE(si.stock_in_date, si.created_at)) BETWEEN ? AND ?
+                WHERE si.stock_in_date BETWEEN ? AND ?
                 GROUP BY sii.rice_variant_id
             ) stk_in ON stk_in.rice_variant_id = rv.id
             
@@ -144,7 +150,7 @@ class ReportService
                     ) AS total_revenue
                 FROM sale_items si
                 JOIN sales s ON si.sale_id = s.id
-                WHERE s.status = 'completed' AND DATE(s.sale_date) BETWEEN ? AND ?
+                WHERE s.status = 'completed' AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
                 GROUP BY si.rice_variant_id
             ) stk_out ON stk_out.rice_variant_id = rv.id
             
@@ -156,7 +162,7 @@ class ReportService
                 JOIN tbt_records tr ON tr_rel.tbt_record_id = tr.id
                 JOIN sale_items si ON tr.sale_item_id = si.id
                 JOIN sales s ON si.sale_id = s.id
-                WHERE s.status = 'completed' AND DATE(tr_rel.released_at) BETWEEN ? AND ?
+                WHERE s.status = 'completed' AND tr_rel.released_at >= ? AND tr_rel.released_at < CAST(? AS DATE) + INTERVAL 1 DAY
                 GROUP BY si.rice_variant_id
             ) stk_tbt_rel ON stk_tbt_rel.rice_variant_id = rv.id
             
@@ -170,7 +176,7 @@ class ReportService
                 WHERE s.status = 'completed' AND tr.status = 'pending_pickup' 
                   -- Note: The pending TBT doesn't usually filter by sale_date here logically if they want total pending, 
                   -- but for this report it traditionally filtered by sale_date to show pending FOR the period's sales.
-                  AND DATE(s.sale_date) BETWEEN ? AND ?
+                  AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
                 GROUP BY si.rice_variant_id
             ) stk_tbt ON stk_tbt.rice_variant_id = rv.id
             
@@ -178,7 +184,7 @@ class ReportService
                 SELECT si.rice_variant_id, SUM(si.quantity) AS total_void
                 FROM sale_items si
                 JOIN sales s ON si.sale_id = s.id
-                WHERE s.status = 'cancelled' AND DATE(s.sale_date) BETWEEN ? AND ?
+                WHERE s.status = 'cancelled' AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
                 GROUP BY si.rice_variant_id
             ) stk_void ON stk_void.rice_variant_id = rv.id
             
@@ -186,7 +192,7 @@ class ReportService
                 SELECT si.rice_variant_id, SUM(si.quantity) AS total_exchanged
                 FROM sale_items si
                 JOIN sales s ON si.sale_id = s.id
-                WHERE s.status = 'exchanged' AND DATE(s.sale_date) BETWEEN ? AND ?
+                WHERE s.status = 'exchanged' AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
                 GROUP BY si.rice_variant_id
             ) stk_exchange ON stk_exchange.rice_variant_id = rv.id
             
@@ -194,14 +200,14 @@ class ReportService
                 SELECT cdi.rice_variant_id, SUM(cdi.quantity) AS total_owner_transfer
                 FROM customer_delivery_items cdi
                 JOIN customer_deliveries cd ON cdi.delivery_id = cd.id
-                WHERE cd.payment_type = 'owner' AND DATE(cd.delivery_date) BETWEEN ? AND ?
+                WHERE cd.payment_type = 'owner' AND cd.delivery_date BETWEEN ? AND ?
                 GROUP BY cdi.rice_variant_id
             ) owner_out ON owner_out.rice_variant_id = rv.id
 
             LEFT JOIN (
                 SELECT sir.rice_variant_id, SUM(sir.quantity) AS total_returned
                 FROM stock_in_returns sir
-                WHERE DATE(COALESCE(sir.return_date, sir.created_at)) BETWEEN ? AND ?
+                WHERE sir.return_date BETWEEN ? AND ?
                 GROUP BY sir.rice_variant_id
             ) stk_ret ON stk_ret.rice_variant_id = rv.id
             
@@ -325,15 +331,18 @@ class ReportService
             JOIN sales s ON si.sale_id = s.id
             JOIN rice_variants v ON si.rice_variant_id = v.id
             JOIN (
-                SELECT sale_id, SUM(subtotal) as gross_subtotal 
-                FROM sale_items 
-                GROUP BY sale_id
+                -- Only total the sales in range, not the whole sale_items table
+                SELECT i.sale_id, SUM(i.subtotal) as gross_subtotal
+                FROM sale_items i
+                JOIN sales sr ON sr.id = i.sale_id
+                WHERE sr.sale_date >= ? AND sr.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
+                GROUP BY i.sale_id
             ) tot ON tot.sale_id = s.id
-            WHERE s.status != 'cancelled' AND si.remark = 'utang' AND DATE(s.sale_date) BETWEEN ? AND ?
+            WHERE s.status != 'cancelled' AND si.remark = 'utang' AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
             GROUP BY v.id
             ORDER BY total_amount DESC
         ");
-        $stmt->execute([$startDate, $endDate]);
+        $stmt->execute([$startDate, $endDate, $startDate, $endDate]);
         return $stmt->fetchAll();
     }
 }

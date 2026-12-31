@@ -51,10 +51,19 @@ class TbtController
                 $custStatus = 'pending';
             }
 
-            $filteredCustomers = $this->tbtLedgerService->listCustomers([
-                'status' => $custStatus,
-                'search' => $search,
-            ]);
+            if ($search !== '') {
+                $filteredCustomers = $this->tbtLedgerService->listCustomers([
+                    'status' => $custStatus,
+                    'search' => $search,
+                ]);
+            } else {
+                // Same rows as the totals above, so no second query is needed.
+                $filteredCustomers = array_values(array_filter($allGlobal, static fn(array $c): bool => match ($custStatus) {
+                    'pending'  => $c['pending_sacks'] > 0,
+                    'released' => $c['pending_sacks'] <= 0,
+                    default    => true,
+                }));
+            }
 
             $total = count($filteredCustomers);
             $pages = max(1, (int) ceil($total / $perPage));
@@ -84,11 +93,10 @@ class TbtController
             'search' => $search !== '' ? $search : null,
         ];
 
-        $allRecords = $this->tbtService->listRecords($filters);
-        $total = count($allRecords);
+        $total = $this->tbtService->countRecords($filters);
         $pages = max(1, (int) ceil($total / $perPage));
         $page = min($page, $pages);
-        $records = array_slice($allRecords, ($page - 1) * $perPage, $perPage);
+        $records = $this->tbtService->listRecords($filters, $perPage, ($page - 1) * $perPage);
 
         return View::render('tbt/index', [
             'viewMode'            => 'history',

@@ -48,14 +48,14 @@ class DailyStockSummaryService
                         SUM(CASE WHEN remark = 'tbt' THEN quantity ELSE 0 END) AS delivered_total
                     FROM sale_items
                     JOIN sales ON sale_items.sale_id = sales.id
-                    WHERE DATE(sales.sale_date) = ?
+                    WHERE sales.sale_date >= ? AND sales.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY
                     GROUP BY rice_variant_id
                 ) ti ON ti.rice_variant_id = rv.id
 
                 LEFT JOIN (
                     SELECT rice_variant_id, SUM(quantity) AS return_total
                     FROM stock_in_returns
-                    WHERE DATE(COALESCE(return_date, created_at)) = ?
+                    WHERE return_date = ?
                     GROUP BY rice_variant_id
                 ) ret ON ret.rice_variant_id = rv.id
                 
@@ -63,7 +63,7 @@ class DailyStockSummaryService
                 ORDER BY rv.name";
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$date, $date, $date, $date]);
+        $stmt->execute([$date, $date, $date, $date, $date]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }

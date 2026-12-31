@@ -30,11 +30,14 @@ class DashboardController
             FROM sales s
             JOIN sale_items si ON s.id = si.sale_id
             JOIN (
-                SELECT sale_id, SUM(subtotal) as gross_subtotal 
-                FROM sale_items 
-                GROUP BY sale_id
+                -- Only total the sales in range, not the whole sale_items table
+                SELECT i.sale_id, SUM(i.subtotal) as gross_subtotal
+                FROM sale_items i
+                JOIN sales sr ON sr.id = i.sale_id
+                WHERE sr.sale_date >= CURDATE() AND sr.sale_date < CURDATE() + INTERVAL 1 DAY
+                GROUP BY i.sale_id
             ) tot ON tot.sale_id = s.id
-            WHERE s.status='completed' AND DATE(s.sale_date) = CURDATE()
+            WHERE s.status='completed' AND s.sale_date >= CURDATE() AND s.sale_date < CURDATE() + INTERVAL 1 DAY
         ")->fetch();
         $todaySales = $todayStats['revenue'];
         $todayTransactions = $todayStats['counts'];
@@ -42,7 +45,7 @@ class DashboardController
             SELECT COALESCE(SUM(si.quantity), 0) 
             FROM sale_items si 
             JOIN sales s ON si.sale_id = s.id 
-            WHERE s.status='completed' AND si.remark IN ('out', 'tbt') AND DATE(s.sale_date) = CURDATE()
+            WHERE s.status='completed' AND si.remark IN ('out', 'tbt') AND s.sale_date >= CURDATE() AND s.sale_date < CURDATE() + INTERVAL 1 DAY
         ")->fetchColumn();
 
         $monthStats = $pdo->query("
@@ -57,28 +60,29 @@ class DashboardController
             FROM sales s
             JOIN sale_items si ON s.id = si.sale_id
             JOIN (
-                SELECT sale_id, SUM(subtotal) as gross_subtotal 
-                FROM sale_items 
-                GROUP BY sale_id
+                -- Only total the sales in range, not the whole sale_items table
+                SELECT i.sale_id, SUM(i.subtotal) as gross_subtotal
+                FROM sale_items i
+                JOIN sales sr ON sr.id = i.sale_id
+                WHERE sr.sale_date >= CURDATE() - INTERVAL (DAYOFMONTH(CURDATE()) - 1) DAY AND sr.sale_date < LAST_DAY(CURDATE()) + INTERVAL 1 DAY
+                GROUP BY i.sale_id
             ) tot ON tot.sale_id = s.id
-            WHERE s.status='completed' AND MONTH(s.sale_date) = MONTH(CURDATE()) AND YEAR(s.sale_date) = YEAR(CURDATE())
+            WHERE s.status='completed' AND s.sale_date >= CURDATE() - INTERVAL (DAYOFMONTH(CURDATE()) - 1) DAY AND s.sale_date < LAST_DAY(CURDATE()) + INTERVAL 1 DAY
         ")->fetch();
         $monthSales = $monthStats['revenue'];
         $monthQuantity = $pdo->query("
             SELECT COALESCE(SUM(si.quantity), 0) 
             FROM sale_items si 
             JOIN sales s ON si.sale_id = s.id 
-            WHERE s.status='completed' AND si.remark IN ('out', 'tbt') AND MONTH(s.sale_date) = MONTH(CURDATE()) AND YEAR(s.sale_date) = YEAR(CURDATE())
+            WHERE s.status='completed' AND si.remark IN ('out', 'tbt') AND s.sale_date >= CURDATE() - INTERVAL (DAYOFMONTH(CURDATE()) - 1) DAY AND s.sale_date < LAST_DAY(CURDATE()) + INTERVAL 1 DAY
         ")->fetchColumn();
 
         // Recent Sales mapped with quantity
         $recentSales = $pdo->query("
-            SELECT s.*, COALESCE(SUM(si.quantity), 0) as total_quantity 
+            SELECT s.*, COALESCE((SELECT SUM(si.quantity) FROM sale_items si WHERE si.sale_id = s.id), 0) as total_quantity 
             FROM sales s 
-            LEFT JOIN sale_items si ON s.id = si.sale_id 
             WHERE s.status='completed' 
-            GROUP BY s.id 
-            ORDER BY s.sale_date DESC 
+            ORDER BY s.sale_date DESC, s.id DESC 
             LIMIT 5
         ")->fetchAll();
 

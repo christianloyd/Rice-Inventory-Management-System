@@ -6,6 +6,9 @@ use App\Support\Database;
 
 class Setting
 {
+    /** Settings already loaded during this request. */
+    private static ?array $cache = null;
+
     /**
      * Get all settings as an associative key => value array.
      */
@@ -25,11 +28,8 @@ class Setting
      */
     public static function get(string $key, string $default = ''): string
     {
-        $pdo = Database::getInstance();
-        $stmt = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = ?");
-        $stmt->execute([$key]);
-        $val = $stmt->fetchColumn();
-        return ($val !== false) ? $val : $default;
+        self::$cache ??= self::all();
+        return self::$cache[$key] ?? $default;
     }
 
     /**
@@ -44,5 +44,6 @@ class Setting
             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
         ");
         $stmt->execute([$key, $value]);
+        self::$cache = null;
     }
 }

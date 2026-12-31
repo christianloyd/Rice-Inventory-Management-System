@@ -302,14 +302,47 @@ class CustomerDeliveryService
         }
     }
 
-    // ─── List deliveries with optional filters ────────────────────────────────
-    public function list(array $filters = []): array
+    // ─── List one page of deliveries with optional filters ────────────────────
+    public function list(array $filters, int $limit, int $offset = 0): array
     {
-        $sql    = "SELECT cd.*, u.full_name as recorder_name, s.status as sale_status
-                   FROM customer_deliveries cd
-                   LEFT JOIN users u ON cd.recorded_by = u.id 
-                   LEFT JOIN sales s ON cd.receipt_no = s.transaction_no
-                   WHERE 1=1";
+        [$where, $params] = $this->buildFilters($filters);
+
+        $stmt = $this->pdo->prepare("
+            SELECT cd.*, u.full_name as recorder_name, s.status as sale_status,
+                   COALESCE((
+                       SELECT GROUP_CONCAT(rv.name ORDER BY rv.name SEPARATOR ', ')
+                       FROM customer_delivery_items cdi
+                       JOIN rice_variants rv ON cdi.rice_variant_id = rv.id
+                       WHERE cdi.delivery_id = cd.id
+                   ), '–') as items_summary
+            FROM (
+                -- Pick this page's ids first so details load for only these rows
+                SELECT cd.id FROM customer_deliveries cd
+                {$where}
+                ORDER BY cd.created_at DESC, cd.id DESC
+                LIMIT {$limit} OFFSET {$offset}
+            ) picked
+            JOIN customer_deliveries cd ON cd.id = picked.id
+            LEFT JOIN users u ON cd.recorded_by = u.id
+            LEFT JOIN sales s ON cd.receipt_no = s.transaction_no
+            ORDER BY cd.created_at DESC, cd.id DESC
+        ");
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function count(array $filters): int
+    {
+        [$where, $params] = $this->buildFilters($filters);
+
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM customer_deliveries cd {$where}");
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function buildFilters(array $filters): array
+    {
+        $sql    = 'WHERE 1=1';
         $params = [];
 
         if (!empty($filters['payment_type'])) {
@@ -326,10 +359,7 @@ class CustomerDeliveryService
             $params[] = '%' . $filters['search'] . '%';
         }
 
-        $sql .= " ORDER BY cd.created_at DESC";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+        return [$sql, $params];
     }
 
     // ─── Get a single delivery with its items ─────────────────────────────────

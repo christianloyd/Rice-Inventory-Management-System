@@ -171,7 +171,7 @@ ob_start();
     </div>
 </template>
 
-<script src="<?= url('/assets/js/transaction-form.js') ?>?v=<?= time() ?>"></script>
+<script src="<?= url('/assets/js/transaction-form.js') ?>?v=<?= filemtime(base_path('public/assets/js/transaction-form.js')) ?>"></script>
 
 <?php 
 $content = ob_get_clean();

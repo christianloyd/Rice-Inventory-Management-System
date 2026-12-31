@@ -97,6 +97,22 @@ ob_start();
     </div>
 </div>
 
+<?php if ($total > 0): ?>
+<div class="mt-4 flex items-center justify-between">
+    <p class="text-sm text-text-muted">Page <?= $page ?> of <?= $pages ?> (<?= number_format($total) ?> record<?= $total !== 1 ? 's' : '' ?>)</p>
+    <?php if ($pages > 1): $linkClass = 'inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-background transition-colors'; ?>
+    <nav class="flex items-center gap-1" aria-label="Pagination">
+        <?php if ($page > 1): ?>
+        <a href="?page=<?= $page - 1 ?>" class="<?= $linkClass ?>"><i data-lucide="chevron-left" class="h-4 w-4"></i> Newer</a>
+        <?php endif; ?>
+        <?php if ($page < $pages): ?>
+        <a href="?page=<?= $page + 1 ?>" class="<?= $linkClass ?>">Older <i data-lucide="chevron-right" class="h-4 w-4"></i></a>
+        <?php endif; ?>
+    </nav>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <?php 
 $content = ob_get_clean();
 require __DIR__ . '/../layouts/app.php'; 

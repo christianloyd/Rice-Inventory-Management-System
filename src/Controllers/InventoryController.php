@@ -255,7 +255,11 @@ class InventoryController
     public function movements(Request $request, string $variantId = null): Response
     {
         $vId = $variantId ? (int)$variantId : null;
-        $movements = StockMovement::getMovements($vId);
+        $perPage = 50;
+        $total = StockMovement::countMovements($vId);
+        $pages = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, (int) ($_GET['page'] ?? 1)), $pages);
+        $movements = StockMovement::getMovements($vId, $perPage, ($page - 1) * $perPage);
         
         $variant = null;
         if ($vId) {
@@ -267,7 +271,10 @@ class InventoryController
 
         return View::render('inventory/movements', [
             'movements' => $movements, 
-            'variant' => $variant
+            'variant' => $variant,
+            'page' => $page,
+            'pages' => $pages,
+            'total' => $total
         ]);
     }
 }

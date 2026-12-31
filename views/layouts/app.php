@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link href="<?= url('/assets/css/app.css') ?>" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="<?= url('/assets/js/lucide.min.js') ?>"></script>
     <style>
         body, .font-sans { font-family: 'Poppins', sans-serif !important; }
         /* Base animations for modals and toasts */

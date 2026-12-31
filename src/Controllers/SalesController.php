@@ -41,11 +41,6 @@ class SalesController
         $pdo = \App\Support\Database::getInstance();
 
         $query = "
-            SELECT s.*, u.full_name as cashier_name,
-                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'utang') as has_utang,
-                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'tbt') as has_tbt
-            FROM sales s 
-            LEFT JOIN users u ON s.recorded_by = u.id 
             WHERE 1=1
               AND s.transaction_no NOT LIKE 'DR-%'
               AND (s.notes IS NULL OR (s.notes NOT LIKE 'Delivery - %' AND s.notes NOT LIKE 'Utang payment settled - DR-%'))
@@ -76,27 +71,43 @@ class SalesController
         }
 
         if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-            $query .= " AND DATE(COALESCE(s.sale_date, s.created_at)) = ?";
+            $query .= " AND s.sale_date >= ? AND s.sale_date < CAST(? AS DATE) + INTERVAL 1 DAY";
+            $params[] = $date;
             $params[] = $date;
         }
 
-        $query .= " ORDER BY s.created_at DESC";
-
-        $stmt = $pdo->prepare($query);
+        $stmt = $pdo->prepare("
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(CASE WHEN s.status != 'cancelled' THEN s.total_amount ELSE 0 END), 0) AS amount
+            FROM sales s
+            {$query}
+        ");
         $stmt->execute($params);
-        $all = $stmt->fetchAll();
+        $summary = $stmt->fetch();
+        $total = (int) $summary['total'];
+        $totalAmountSum = (float) $summary['amount'];
 
-        $total = count($all);
-        $totalAmountSum = 0;
-        foreach ($all as $item) {
-            if ($item['status'] !== 'cancelled') {
-                $totalAmountSum += (float)$item['total_amount'];
-            }
-        }
+        $pages  = max(1, (int) ceil($total / $perPage));
+        $page   = min($page, $pages);
+        $offset = ($page - 1) * $perPage;
 
-        $pages = max(1, (int) ceil($total / $perPage));
-        $page  = min($page, $pages);
-        $sales = array_slice($all, ($page - 1) * $perPage, $perPage);
+        $stmt = $pdo->prepare("
+            SELECT s.*, u.full_name as cashier_name,
+                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'utang') as has_utang,
+                   EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.remark = 'tbt') as has_tbt
+            FROM (
+                -- Pick this page's ids first so details load for only these rows
+                SELECT s.id FROM sales s
+                {$query}
+                ORDER BY s.created_at DESC, s.id DESC
+                LIMIT {$perPage} OFFSET {$offset}
+            ) picked
+            JOIN sales s ON s.id = picked.id
+            LEFT JOIN users u ON s.recorded_by = u.id
+            ORDER BY s.created_at DESC, s.id DESC
+        ");
+        $stmt->execute($params);
+        $sales = $stmt->fetchAll();
 
         return View::render('sales/index', [
             'sales'          => $sales,

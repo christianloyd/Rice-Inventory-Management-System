@@ -15,10 +15,10 @@ class TbtService
         $this->tbtLedgerService = new TbtLedgerService();
     }
 
-    public function listRecords(array $filters): array
+    /** Pass a limit to load a single page; without one, every match is returned. */
+    public function listRecords(array $filters, ?int $limit = null, int $offset = 0): array
     {
-        $pdo = Database::getInstance();
-        $params = [];
+        [$where, $params] = $this->buildRecordFilters($filters);
 
         $sql = "SELECT t.*,
                        tc.name AS canonical_customer_name,
@@ -34,7 +34,35 @@ class TbtService
                 JOIN sale_items ti ON t.sale_item_id = ti.id
                 JOIN sales tr ON ti.sale_id = tr.id
                 JOIN rice_variants rv ON ti.rice_variant_id = rv.id
-                WHERE tr.status != 'cancelled' AND t.status != 'cancelled'";
+                {$where}
+                ORDER BY t.recorded_at DESC, t.id DESC";
+
+        if ($limit !== null) {
+            $sql .= " LIMIT {$limit} OFFSET {$offset}";
+        }
+
+        $stmt = Database::getInstance()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function countRecords(array $filters): int
+    {
+        [$where, $params] = $this->buildRecordFilters($filters);
+
+        $stmt = Database::getInstance()->prepare("SELECT COUNT(*) 
+                FROM tbt_records t
+                LEFT JOIN tbt_customers tc ON t.tbt_customer_id = tc.id
+                JOIN sale_items ti ON t.sale_item_id = ti.id
+                JOIN sales tr ON ti.sale_id = tr.id {$where}");
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function buildRecordFilters(array $filters): array
+    {
+        $params = [];
+        $sql = "WHERE tr.status != 'cancelled' AND t.status != 'cancelled'";
 
         if (!empty($filters['status'])) {
             if ($filters['status'] === 'pending_pickup') {
@@ -52,11 +80,7 @@ class TbtService
             $params[] = "%{$filters['search']}%";
         }
 
-        $sql .= " ORDER BY t.recorded_at DESC";
-
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+        return [$sql, $params];
     }
 
     /**

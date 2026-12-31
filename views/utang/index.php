@@ -369,7 +369,7 @@ ob_start();
         <?= \App\Middleware\CsrfMiddleware::csrfField() ?>
     </form>
     <script>const AppUrl = "<?= rtrim(url(''), '/') ?>";</script>
-    <script src="<?= url('/assets/js/utang-monitor.js') ?>?v=<?= time() ?>"></script>
+    <script src="<?= url('/assets/js/utang-monitor.js') ?>?v=<?= filemtime(base_path('public/assets/js/utang-monitor.js')) ?>"></script>
 <?php endif; ?>
 
 <?php if ($canWrite): ?>
