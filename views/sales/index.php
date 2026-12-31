@@ -7,7 +7,7 @@ ob_start();
     <div class="sm:flex-auto">
         <p class="text-sm text-text-muted">Browse historical sales transactions and issue refunds.</p>
     </div>
-    <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none flex items-center space-x-3">
+    <div class="mt-4 sm:mt-0 sm:ml-6 flex flex-wrap items-center gap-3 lg:flex-none">
         <a href="<?= url('/sales/exchange') ?>" class="inline-flex items-center justify-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
             <i data-lucide="refresh-cw" class="-ml-1 mr-2 h-5 w-5 text-blue-500"></i>
             Exchange Item
@@ -165,32 +165,26 @@ ob_start();
                 <table class="min-w-full divide-y divide-border">
                     <thead class="bg-background">
                         <tr>
-                            <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-text-primary sm:pl-6">Invoice</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Date / Cashier</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Customer</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Payment / Type</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Total Amount</th>
-                            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-text-primary">Status</th>
-                            <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6">
+                            <th scope="col" class="py-3.5 pl-4 pr-2 text-left text-sm font-semibold text-text-primary sm:pl-6 sm:pr-3">Invoice</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary xl:table-cell">Date / Cashier</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary xl:table-cell">Customer</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary lg:table-cell">Payment / Type</th>
+                            <th scope="col" class="px-2 py-3.5 text-right text-sm font-semibold text-text-primary sm:px-3">Total Amount</th>
+                            <th scope="col" class="hidden px-3 py-3.5 text-left text-sm font-semibold text-text-primary lg:table-cell">Status</th>
+                            <th scope="col" class="py-3.5 pl-2 pr-4 sm:pl-3 sm:pr-6">
                                 <span class="sr-only">Actions</span>
                             </th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border bg-surface">
-                        <?php foreach($sales as $row): ?>
-                            <tr class="hover:bg-background/50 transition-colors">
-                                <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-mono font-medium text-text-primary sm:pl-6">
-                                    <?= e($row['transaction_no']) ?>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-muted">
-                                    <?= e($row['created_at']) ?>
-                                    <div class="text-xs text-text-muted mt-1">by <?= e($row['cashier_name'] ?? 'System') ?></div>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm text-text-primary">
-                                    <?= e($row['customer_name'] ?: 'Walk-in') ?>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm">
-                                    <div class="flex flex-wrap gap-1 items-center">
+                        <?php foreach($sales as $row): 
+                            $invoice = $row['transaction_no'];
+                            // INV-20261218-204715-805 becomes INV-...-805
+                            $shortInvoice = preg_replace('/^([^-]+)-.+-([^-]+)$/', '$1-...-$2', $invoice);
+                            $receiptAttrs = 'href="' . url('/sales/' . $row['id']) . '" data-receipt-id="' . (int) $row['id'] . '" data-invoice="' . e($invoice) . '" aria-haspopup="dialog"';
+                            ob_start();
+                        ?>
+                                    <div class="flex flex-wrap justify-end gap-1 items-center lg:justify-start">
                                         <?php if (($row['payment_method'] ?? '') === 'cheque'): ?>
                                             <div class="flex flex-col">
                                                 <span class="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20">
@@ -219,11 +213,7 @@ ob_start();
                                             </span>
                                         <?php endif; ?>
                                     </div>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm font-semibold text-text-primary">
-                                    ₱<?= number_format($row['total_amount'], 2) ?>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-4 text-sm">
+                        <?php $paymentBadges = ob_get_clean(); ob_start(); ?>
                                     <?php if($row['status'] === 'completed'): ?>
                                         <span class="inline-flex rounded-full bg-status-successBg px-2 py-0.5 text-xs font-semibold leading-5 text-success">Completed</span>
                                     <?php elseif($row['status'] === 'exchanged'): ?>
@@ -231,11 +221,41 @@ ob_start();
                                     <?php else: ?>
                                         <span class="inline-flex rounded-full bg-status-cancelBg px-2 py-0.5 text-xs font-semibold leading-5 text-error">Cancelled</span>
                                     <?php endif; ?>
+                        <?php $statusBadge = ob_get_clean(); ?>
+                            <!-- On narrow screens the hidden columns move under a neighbouring cell -->
+                            <tr class="hover:bg-background/50 transition-colors">
+                                <td class="py-4 pl-4 pr-2 text-sm font-medium text-text-primary sm:pl-6 sm:pr-3">
+                                    <a <?= $receiptAttrs ?> data-invoice-no aria-label="<?= e($invoice) ?>" class="whitespace-nowrap rounded font-mono hover:underline focus:outline-none focus:ring-2 focus:ring-primary"><?= e($shortInvoice) ?></a>
+                                    <div class="xl:hidden">
+                                        <div class="mt-1 font-normal"><?= e($row['customer_name'] ?: 'Walk-in') ?></div>
+                                        <div class="mt-0.5 text-xs font-normal text-text-muted"><?= e($row['created_at']) ?></div>
+                                        <div class="text-xs font-normal text-text-muted">by <?= e($row['cashier_name'] ?? 'System') ?></div>
+                                    </div>
                                 </td>
-                                <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                                    <a href="<?= url('/sales/' . $row['id']) ?>" class="group inline-flex items-center text-primary hover:text-primary-hover">
-                                        <i data-lucide="eye" class="mr-1.5 h-4 w-4 text-primary group-hover:text-primary-hover"></i>
-                                        View Receipt
+                                <td class="hidden whitespace-nowrap px-3 py-4 text-sm text-text-primary xl:table-cell">
+                                    <?= e($row['created_at']) ?>
+                                    <div class="text-xs text-text-muted mt-1">by <?= e($row['cashier_name'] ?? 'System') ?></div>
+                                </td>
+                                <td class="hidden px-3 py-4 text-sm text-text-primary xl:table-cell">
+                                    <?= e($row['customer_name'] ?: 'Walk-in') ?>
+                                </td>
+                                <td class="hidden whitespace-nowrap px-3 py-4 text-sm lg:table-cell">
+                                    <?= $paymentBadges ?>
+                                </td>
+                                <td class="whitespace-nowrap px-2 py-4 text-right text-sm font-semibold tabular-nums text-text-primary sm:px-3">
+                                    ₱<?= number_format($row['total_amount'], 2) ?>
+                                    <div class="mt-1.5 flex flex-col items-end gap-1.5 lg:hidden">
+                                        <?= $statusBadge ?>
+                                        <?= $paymentBadges ?>
+                                    </div>
+                                </td>
+                                <td class="hidden whitespace-nowrap px-3 py-4 text-sm lg:table-cell">
+                                    <?= $statusBadge ?>
+                                </td>
+                                <td class="whitespace-nowrap py-4 pl-2 pr-4 text-right text-sm font-medium sm:pl-3 sm:pr-6">
+                                    <a <?= $receiptAttrs ?> data-receipt-view="<?= (int) $row['id'] ?>" aria-label="View Receipt for <?= e($invoice) ?>" class="group inline-flex items-center rounded p-2 text-primary hover:text-primary-hover focus:outline-none focus:ring-2 focus:ring-primary sm:p-1">
+                                        <i data-lucide="eye" class="h-5 w-5 text-primary group-hover:text-primary-hover sm:mr-1.5 sm:h-4 sm:w-4"></i>
+                                        <span class="hidden sm:inline">View Receipt</span>
                                     </a>
                                 </td>
                             </tr>
@@ -250,14 +270,14 @@ ob_start();
 
 <?php if ($pages > 1): ?>
 <!-- Pagination Bar -->
-<div class="mt-4 flex items-center justify-between">
+<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
     <p class="text-sm text-text-muted">
         Showing
         <span class="font-medium text-text-primary"><?= (($page - 1) * 10) + 1 ?></span>–<span class="font-medium text-text-primary"><?= min($page * 10, $total) ?></span>
         of <span class="font-medium text-text-primary"><?= $total ?></span> records
     </p>
 
-    <nav class="flex items-center gap-1" aria-label="Pagination">
+    <nav class="flex flex-wrap items-center gap-1" aria-label="Pagination">
         <?php
         // Build base query string preserving search & status & type & date
         $qs = '';
@@ -334,6 +354,11 @@ ob_start();
     });
 })();
 </script>
+
+<?php
+if (($_SESSION['role'] ?? '') === 'admin') { require __DIR__ . '/void-dialog.php'; }
+require __DIR__ . '/receipt-panel.php';
+?>
 
 <?php 
 $content = ob_get_clean();

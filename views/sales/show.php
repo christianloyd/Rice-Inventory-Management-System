@@ -4,64 +4,72 @@ $storeSettings = \App\Models\Setting::all();
 ob_start(); 
 ?>
 
-<div class="sm:flex sm:items-center no-print">
-    <div class="sm:flex-auto">
-        <p class="text-sm text-text-muted">Viewing sales receipt for <?= e($sale['transaction_no']) ?></p>
+<?php
+// The list panel (receipt-panel.php) loads this page and shows the data-invoice-* parts.
+$btn = 'inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md border px-4 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 sm:flex-none';
+$canVoid = $sale['status'] === 'completed' && ($_SESSION['role'] ?? '') === 'admin';
+?>
+<div class="no-print flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 class="font-mono text-lg font-semibold text-text-primary break-words"><?= e($sale['transaction_no']) ?></h2>
+        <div data-invoice-status>
+            <?php if($sale['status'] === 'completed'): ?>
+                <span class="inline-flex rounded-full bg-status-successBg px-2 py-0.5 text-xs font-semibold leading-5 text-success">Completed</span>
+            <?php elseif($sale['status'] === 'exchanged'): ?>
+                <span class="inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold leading-5 text-blue-800">Exchanged</span>
+            <?php else: ?>
+                <span class="inline-flex rounded-full bg-status-cancelBg px-2 py-0.5 text-xs font-semibold leading-5 text-error">Cancelled</span>
+            <?php endif; ?>
+        </div>
     </div>
-    <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none flex items-center space-x-3">
-        <?php if($sale['status'] === 'completed'): ?>
-            <button onclick="window.print()" class="inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
+    <div class="flex flex-wrap items-center gap-3">
+        <div data-invoice-actions class="flex flex-wrap items-center gap-3 empty:hidden"><?php if ($sale['status'] !== 'cancelled'): ?>
+            <button type="button" onclick="window.print()" class="<?= $btn ?> border-transparent bg-primary text-white hover:bg-primary-hover focus:ring-primary">
                 <i data-lucide="printer" class="-ml-1 mr-2 h-5 w-5"></i>
                 Print Invoice
             </button>
-            <a href="<?= url('/sales/'.$sale['id'].'/receipt') ?>" target="_blank"
-               class="inline-flex items-center justify-center rounded-md border border-transparent bg-amber-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 sm:w-auto">
-                <i data-lucide="file-text" class="-ml-1 mr-2 h-5 w-5"></i>
+            <a href="<?= url('/sales/'.$sale['id'].'/receipt') ?>" target="_blank" class="<?= $btn ?> border-border bg-surface text-text-primary hover:bg-background focus:ring-primary">
+                <i data-lucide="file-text" class="-ml-1 mr-2 h-5 w-5 text-text-muted"></i>
                 Print Control Sheet
             </a>
-            <button onclick="openVoidAuthModal('<?= url('/sales/'.$sale['id'].'/cancel') ?>')" class="inline-flex items-center justify-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-error shadow-sm hover:bg-background focus:outline-none flex-shrink-0">
-                Void Sale
-            </button>
-        <?php elseif($sale['status'] === 'exchanged'): ?>
-            <button onclick="window.print()" class="inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:w-auto">
-                <i data-lucide="printer" class="-ml-1 mr-2 h-5 w-5"></i>
-                Print Exchanged Invoice
-            </button>
             <?php if (!empty($replacementSale)): ?>
-            <a href="<?= url('/sales/'.$replacementSale['id']) ?>" 
-               class="inline-flex items-center justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:w-auto">
-                <i data-lucide="external-link" class="-ml-1 mr-2 h-5 w-5"></i>
+            <a href="<?= url('/sales/'.$replacementSale['id']) ?>" data-receipt-id="<?= (int) $replacementSale['id'] ?>" data-invoice="<?= e($replacementSale['transaction_no']) ?>" class="<?= $btn ?> border-border bg-surface text-blue-600 hover:bg-background focus:ring-primary">
+                <i data-lucide="refresh-cw" class="-ml-1 mr-2 h-5 w-5"></i>
                 View Replacement Sale
             </a>
             <?php endif; ?>
-            <a href="<?= url('/sales/'.$sale['id'].'/receipt') ?>" target="_blank"
-               class="inline-flex items-center justify-center rounded-md border border-transparent bg-amber-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 sm:w-auto">
-                <i data-lucide="file-text" class="-ml-1 mr-2 h-5 w-5"></i>
-                Print Control Sheet
-            </a>
-        <?php endif; ?>
-        <a href="<?= url('/sales/create') ?>" class="inline-flex items-center justify-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none">
-            Back to POS
+            <?php if ($canVoid): ?>
+            <button type="button" onclick="openVoidAuthModal(this)" data-void-url="<?= url('/sales/'.$sale['id'].'/cancel') ?>" data-invoice="<?= e($sale['transaction_no']) ?>" class="<?= $btn ?> border-border bg-surface text-error hover:bg-background focus:ring-error sm:ml-auto">
+                Void Sale
+            </button>
+            <?php endif; ?>
+        <?php endif; ?></div>
+        <a href="<?= url('/sales') ?>" class="<?= $btn ?> border-border bg-surface text-text-primary hover:bg-background focus:ring-primary">
+            <i data-lucide="arrow-left" class="-ml-1 mr-2 h-4 w-4 text-text-muted"></i>
+            Back to Sales
         </a>
     </div>
 </div>
 
-<div class="mt-8 bg-surface shadow overflow-hidden sm:rounded-lg border border-border print:shadow-none print:border-none print:mt-0">
+<div data-invoice-body>
+<div class="invoice mt-8 bg-surface shadow overflow-hidden sm:rounded-lg border border-border print:shadow-none print:border-none print:mt-0">
     <!-- Invoice Header -->
     <div class="px-4 py-8 border-b border-border sm:px-6">
-        <div class="flex justify-between items-start">
-            <div>
+        <div class="invoice-head flex justify-between items-start">
+            <div class="invoice-from">
+                <div class="invoice-store">
                 <h1 class="text-2xl font-bold text-primary"><?= e($storeSettings['store_name'] ?? 'RISMS INVOICE') ?></h1>
                 <p class="mt-1 text-sm text-text-muted"><?= e($storeSettings['store_address'] ?? 'MAE CONSUMER GOODS TRADING') ?></p>
                 <?php if (!empty($storeSettings['store_contact'])): ?>
                 <p class="text-xs text-text-muted"><?= e($storeSettings['store_contact']) ?></p>
                 <?php endif; ?>
+                </div>
                 <div class="mt-4">
                     <p class="text-sm font-medium text-text-primary">Billed To:</p>
                     <p class="text-sm text-text-muted"><?= e($sale['customer_name'] ?: 'Walk-in Customer') ?></p>
                 </div>
             </div>
-            <div class="text-right">
+            <div class="invoice-meta text-right">
                 <p class="text-sm text-text-muted mb-1">Invoice Number: <span class="font-mono font-medium text-text-primary"><?= e($sale['transaction_no']) ?></span></p>
                 <p class="text-sm text-text-muted mb-1">Date: <span class="font-medium text-text-primary"><?= date('F j, Y g:i A', strtotime($sale['created_at'])) ?></span></p>
                 <p class="text-sm text-text-muted mb-1">Cashier: <span class="font-medium text-text-primary"><?= e($sale['cashier_name']) ?></span></p>
@@ -80,21 +88,6 @@ ob_start();
                 <p class="text-sm text-text-muted mb-1">Clearance Date: <span class="font-medium text-text-primary"><?= date('F j, Y', strtotime($sale['cheque_date'])) ?></span></p>
                 <?php endif; ?>
                 <?php endif; ?>
-                
-                <div class="mt-4 no-print">
-                    <?php if($sale['status'] === 'completed'): ?>
-                        <span class="inline-flex rounded-full bg-status-successBg px-3 py-1 text-sm font-semibold text-success">Completed</span>
-                    <?php elseif($sale['status'] === 'exchanged'): ?>
-                        <span class="inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">EXCHANGED</span>
-                        <?php if(!empty($replacementSale)): ?>
-                            <div class="mt-2 text-xs text-text-muted">
-                                Replaced by: <a href="<?= url('/sales/'.$replacementSale['id']) ?>" class="text-blue-600 hover:underline"><?= e($replacementSale['transaction_no']) ?></a>
-                            </div>
-                        <?php endif; ?>
-                    <?php else: ?>
-                        <span class="inline-flex rounded-full bg-status-cancelBg px-3 py-1 text-sm font-semibold text-error">VOIDED</span>
-                    <?php endif; ?>
-                </div>
             </div>
         </div>
     </div>
@@ -118,7 +111,7 @@ ob_start();
 
     <!-- Items Table -->
     <div class="px-4 py-5 sm:px-6">
-        <table class="min-w-full divide-y divide-border">
+        <table class="invoice-items min-w-full divide-y divide-border">
             <thead class="bg-background">
                 <tr>
                     <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-text-primary sm:pl-0">Description</th>
@@ -155,7 +148,7 @@ ob_start();
 
     <!-- Invoice Totals -->
     <div class="px-4 py-5 sm:px-6 border-t border-border bg-background flex flex-col items-end">
-        <dl class="space-y-3 text-sm text-text-muted min-w-[300px]">
+        <dl class="invoice-totals space-y-3 text-sm text-text-muted min-w-[300px]">
             <?php $recordedSubtotal = $sale['total_amount'] + ($sale['discount'] ?? 0); ?>
             <div class="flex justify-between">
                 <dt>Subtotal</dt>
@@ -218,60 +211,25 @@ ob_start();
         body { background: white !important; }
         .no-print { display: none !important; }
     }
+    /* Screen only, so the printed invoice keeps its layout */
+    @media screen {
+        #receiptPanelBody .invoice { margin-top: 0; border-radius: 0.5rem; }
+        .invoice-head { display: grid; grid-template-columns: 1fr auto; column-gap: 1.5rem; }
+        .invoice-from { display: contents; }
+        .invoice-store { grid-column: 1 / -1; }
+        .invoice-meta { margin-top: 1rem; }
+    }
+    @media screen and (max-width: 639px) {
+        .invoice-head { grid-template-columns: 1fr; }
+        .invoice-meta { text-align: left; }
+        .invoice-items th, .invoice-items td { padding: 0.75rem 0.25rem; font-size: 0.75rem; }
+        .invoice-items td:first-child { white-space: normal; }
+        .invoice-totals { width: 100%; min-width: 0; }
+    }
 </style>
-
-<!-- Void Authorization Modal -->
-<div id="voidAuthModal" class="relative z-50 hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-    <div class="fixed inset-0 bg-black bg-opacity-25 transition-opacity"></div>
-    <div class="fixed inset-0 z-10 overflow-y-auto">
-        <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-            <div class="relative transform overflow-hidden rounded-lg bg-surface text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg border border-border">
-                <form id="voidAuthForm" method="POST">
-                    <?= \App\Middleware\CsrfMiddleware::csrfField() ?>
-                    <div class="bg-surface px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
-                        <div class="sm:flex sm:items-start">
-                            <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-status-cancelBg sm:mx-0 sm:h-10 sm:w-10">
-                                <i data-lucide="lock" class="h-6 w-6 text-error"></i>
-                            </div>
-                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
-                                <h3 class="text-lg font-medium leading-6 text-text-primary" id="modal-title">Admin Authorization Required</h3>
-                                <div class="mt-2 text-sm text-text-muted">
-                                    <p>Voiding this sale will restore the stock inventory natively. Please provide an Admin or Manager password to authorize this action.</p>
-                                </div>
-                                <div class="mt-4">
-                                    <label for="admin_password" class="block text-sm font-medium text-text-primary">Admin Password</label>
-                                    <input type="password" name="admin_password" id="admin_password" required class="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary sm:text-sm">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="bg-background px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6">
-                        <button type="submit" class="inline-flex w-full justify-center rounded-md border border-transparent bg-error px-4 py-2 text-base font-medium text-white shadow-sm hover:bg-red-700 focus:outline-none focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm">
-                            Confirm Void
-                        </button>
-                        <button type="button" onclick="closeVoidAuthModal()" class="mt-3 inline-flex w-full justify-center rounded-md border border-border bg-surface px-4 py-2 text-base font-medium text-text-primary shadow-sm hover:bg-background focus:outline-none sm:mt-0 sm:w-auto sm:text-sm">
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
 </div>
 
-<script>
-function openVoidAuthModal(actionUrl) {
-    document.getElementById('voidAuthForm').action = actionUrl;
-    document.getElementById('voidAuthModal').classList.remove('hidden');
-    document.getElementById('admin_password').value = '';
-    // Focus the input safely after UI renders
-    setTimeout(() => document.getElementById('admin_password').focus(), 100);
-}
-
-function closeVoidAuthModal() {
-    document.getElementById('voidAuthModal').classList.add('hidden');
-}
-</script>
+<?php if ($canVoid) { require __DIR__ . '/void-dialog.php'; } ?>
 
 <?php 
 $content = ob_get_clean();

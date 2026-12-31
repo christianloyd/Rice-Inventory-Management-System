@@ -109,6 +109,15 @@ class SalesController
         $stmt->execute($params);
         $sales = $stmt->fetchAll();
 
+        // ?invoice=INV-... opens that receipt over the list, even if it is not on this page
+        $invoiceNo = (string) $request->input('invoice', '');
+        $openInvoice = null;
+        if ($invoiceNo !== '') {
+            $stmt = $pdo->prepare("SELECT id, transaction_no AS number FROM sales WHERE transaction_no = ?");
+            $stmt->execute([$invoiceNo]);
+            $openInvoice = $stmt->fetch() ?: null;
+        }
+
         return View::render('sales/index', [
             'sales'          => $sales,
             'search'         => $search,
@@ -119,6 +128,8 @@ class SalesController
             'pages'          => $pages,
             'total'          => $total,
             'totalAmountSum' => $totalAmountSum,
+            'invoiceNo'      => $invoiceNo,
+            'openInvoice'    => $openInvoice,
         ]);
     }
 
