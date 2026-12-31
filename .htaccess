@@ -1,6 +1,18 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # --- Security: never serve secrets, source, or backups over the web ---
+    RewriteRule (^|/)\. - [F]
+    RewriteRule ^(src|vendor|config|database|logs|scripts|docs|views|node_modules)(/|$) - [F]
+    RewriteRule \.(sql|md|txt|json|lock|log|example|bak|docx?)$ - [F,NC]
+    RewriteRule ^[^/]+\.config\.js$ - [F,NC]
+
+    # Root dev/debug scripts are only reachable from this machine: blocked
+    # through Cloudflare Tunnel and for any non-loopback client (LAN, hosting).
+    RewriteCond %{HTTP:CF-Connecting-IP} . [OR]
+    RewriteCond %{REMOTE_ADDR} !^(127\.|::1$)
+    RewriteRule ^(?!index\.php$)[^/]+\.php$ - [F,NC]
+
     # Do NOT rewrite requests to actual .php files
     RewriteCond %{REQUEST_FILENAME} -f
     RewriteRule \.php$ - [L]

@@ -20,7 +20,8 @@ session_set_cookie_params([
     'lifetime' => 0, // Until browser closes
     'path' => '/',
     'domain' => '',
-    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
     'httponly' => true,
     'samesite' => 'Lax'
 ]);

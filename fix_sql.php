@@ -1,4 +1,10 @@
 <?php
+// Changes data or files: command-line only.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden: this script can only be run from the command line.');
+}
+
 $file = 'database/risms.sql';
 $content = file_get_contents($file);
 

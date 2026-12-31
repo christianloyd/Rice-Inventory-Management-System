@@ -1,6 +1,11 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Debug scripts: blocked through Cloudflare Tunnel and for non-local clients
+    RewriteCond %{HTTP:CF-Connecting-IP} . [OR]
+    RewriteCond %{REMOTE_ADDR} !^(127\.|::1$)
+    RewriteRule ^(test|opcache_reset)\.php$ - [F,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
