@@ -65,6 +65,17 @@ class Request
 
     public function ip(): string
     {
-        return $this->server['HTTP_X_FORWARDED_FOR'] ?? $this->server['REMOTE_ADDR'] ?? '127.0.0.1';
+        $remote = $this->server['REMOTE_ADDR'] ?? '127.0.0.1';
+
+        // Clients can forge forwarding headers, so only trust Cloudflare's, and
+        // only when the request came from the cloudflared tunnel on this machine.
+        if ($remote === '::1' || str_starts_with($remote, '127.')) {
+            $visitor = filter_var($this->server['HTTP_CF_CONNECTING_IP'] ?? '', FILTER_VALIDATE_IP);
+            if ($visitor !== false) {
+                return $visitor;
+            }
+        }
+
+        return $remote;
     }
 }
